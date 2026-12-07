@@ -83,4 +83,9 @@ restore() {
 trap restore EXIT
 
 echo "  nexuiz: $(basename "$launcher")  (nice -n -5; perf tweaks auto-restore)"
-exec nice -n -5 "$launcher" "$@"
+# Deliberately NOT exec: exec replaces this shell, so the EXIT trap above
+# can never fire and the box would be left in performance mode with deep
+# C-states disabled forever (that bug was live until 2026-12-07). Run the
+# game as a child instead: it still inherits the nice level, and when it
+# quits this shell exits, the trap runs, and everything is restored.
+nice -n -5 "$launcher" "$@"
