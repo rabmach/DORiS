@@ -108,11 +108,11 @@ fi
 # NOT exist (no package registers them until a DE lands), so --set alone
 # fails with "no alternatives". Fall back to --install, which creates the
 # group, then --set to force our choice (thunar / sublime_text).
-# BACKOUT (2026-10-17, real tester finding): these system-state changes had
+# (2026-10-17, real tester finding): these system-state changes had
 # NO backup path at all - fine on a fresh netinst, rude on a desk that
 # already had its own defaults. We now capture the previous value before
-# touching anything, into ${BACKUP_DIR}/system/; doris-backout can put it
-# back when run with root (sudo doris-backout --apply).
+# touching anything, into ${BACKUP_DIR}/system/, so the pre-restore state
+# stays on record with the run's backups.
 capture_sysstate() { # capture_sysstate FILENAME "value"
     if [[ -n "${BACKUP_DIR:-}" && -n "$2" ]]; then
         mkdir -p "$BACKUP_DIR/system"

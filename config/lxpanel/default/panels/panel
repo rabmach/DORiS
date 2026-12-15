@@ -2,27 +2,27 @@
 # Use preference dialog in lxpanel to adjust config when you can.
 
 Global {
-  edge=bottom
+  edge=top
   allign=left
   margin=3
   widthtype=percent
-  width=26
-  height=26
+  width=100
+  height=16
   transparent=0
   tintcolor=#040404
   alpha=0
   setdocktype=1
-  setpartialstrut=0
+  setpartialstrut=1
   usefontcolor=0
   fontcolor=#9141ac
   usefontsize=0
   fontsize=11
   background=0
   backgroundfile=/home/$USER/.config/lxpanel/panel2.png
-  align=right
+  align=center
   monitor=0
-  iconsize=28
-  autohide=1
+  iconsize=16
+  autohide=0
   heightwhenhidden=0
 }
 Plugin {
@@ -55,6 +55,6 @@ Plugin {
     BoldFont=0
     IconOnly=0
     CenterText=0
-    Action=gsimplecal
+    Action=orage
   }
 }

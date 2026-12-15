@@ -5,7 +5,7 @@ Why begets knowledge. Here's the why.
 **debian, because it works.**
 Simple and dumbproof - when you treat it for what it is. Debian is a dumbass
 cobble of stuff gaggled together to do stuff and offer function - and it never
-gets up in your face. It just works. That's the whole pitch. We don't marry an
+gets up in your face. It just works. We don't marry an
 OS - we marry a methodology, a function. We adapt when we gotta, or we run
 that same function for twenty years. Debian ticks the boxes; that's the OS.
 

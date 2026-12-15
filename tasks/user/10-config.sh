@@ -110,8 +110,9 @@ command -v xdg-user-dirs-update &>/dev/null && xdg-user-dirs-update 2>/dev/null 
 # BUG-007: the SYSTEM-wide x-file-manager alternative is set by task 04
 # (root). Here we only set the per-user inode/directory handler - no sudo, so
 # a plain ./user-setup.sh works without a password prompt. Failures log.
-# BACKOUT (2026-10-17): capture the user's previous inode/directory handler
-# before overwriting, into ${BACKUP_DIR}/system/ - doris-backout restores it.
+# (2026-10-17): capture the user's previous inode/directory handler before
+# overwriting, into ${BACKUP_DIR}/system/, so the pre-restore value stays
+# on record with the run's backups.
 if command -v thunar >/dev/null 2>&1; then
     if [[ -n "${BACKUP_DIR:-}" ]]; then
         if [[ "$(id -u)" -eq 0 ]]; then
@@ -137,6 +138,37 @@ if command -v thunar >/dev/null 2>&1; then
     log "  inode/directory handler set to thunar for $CURRENT_USER."
 else
     warn "  thunar not found - skipping file-manager default."
+fi
+
+# ── Theme-flip crontab (idempotent marker-block) ────────────
+# Two lines verbatim from the live box: gruvbox at 16:44, nord at 06:34,
+# each with a --say toast. Marker block: a re-run never duplicates it, and
+# pulling the schedule is one edit between the markers. README documents it.
+theme_flip_cron_block() {
+    cat <<'EOF'
+# >>> doris-theme-flip >>>
+44 16 * * *  DISPLAY=:0 $HOME/bin/doris-theme --flip-to gruvbox --say "Hey, you see that? That's friggen magic!" >> $HOME/.local/state/doris-theme-cron.log 2>&1
+34 6 * * *  DISPLAY=:0 $HOME/bin/doris-theme --flip-to nord --say "MO magic for the new day" >> $HOME/.local/state/doris-theme-cron.log 2>&1
+# <<< doris-theme-flip <<<
+EOF
+}
+
+# crontab as the target user whether we run as root (runuser) or plain.
+user_crontab() {
+    if [[ "$(id -u)" -eq 0 ]]; then
+        runuser -u "$CURRENT_USER" -- crontab "$@"
+    else
+        crontab "$@"
+    fi
+}
+
+ensure_dir "$CURRENT_HOME/.local/state"   # the cron >> log redirect lands here
+if user_crontab -l 2>/dev/null | grep -qF '# >>> doris-theme-flip >>>'; then
+    log "  theme-flip crontab already present - left alone."
+else
+    { user_crontab -l 2>/dev/null || true; theme_flip_cron_block; } | user_crontab - \
+        && log "  theme-flip crontab installed (16:44 gruvbox / 06:34 nord)." \
+        || warn "  theme-flip crontab install failed (non-fatal)."
 fi
 
 # ── Keep everything user-owned even when run via sudo ───────

@@ -239,7 +239,12 @@ def process_category(cat, curCats, aliases=group_aliases, appGroups=application_
 
 def process_dtfile(dtf, catDict):
     active = False
-    fh = open(dtf, "r")
+    try:
+        fh = open(dtf, "r")
+    except (OSError, IOError):
+        # Broken symlink / unreadable / vanished desktop file: skip silently
+        # rather than killing the whole pipemenu.
+        return
     lines = fh.readlines()
     this = dtItem(dtf)
     for l in lines:
@@ -303,6 +308,11 @@ if __name__ == "__main__":
         appDir += "/*.desktop"
         dtFiles += glob.glob(appDir)
     for dtf in dtFiles:
+        # Skip broken/unreadable desktop files (e.g. dangling symlinks left
+        # behind by a removed package) so one stale entry can't take the
+        # whole menu down.
+        if not os.path.isfile(dtf):
+            continue
         skipFlag = False
         for ifn in ignoreList:
             if dtf.find(ifn) >= 0:

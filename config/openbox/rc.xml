@@ -464,20 +464,21 @@
         <command>claws-mail</command>
       </action>
     </keybind>
-    <!--
+  
     <keybind key="W-n">
       <action name="Execute">
         <name>play music</name>
         <command>tunes</command>
       </action>
     </keybind>
-  -->
+<!--
     <keybind key="W-n">
       <action name="Execute">
         <name>play music</name>
         <command>x-terminal-emulator -e ~/bin/cliamp https://wicn-ice.streamguys1.com/live-mp3</command>
       </action>
     </keybind>
+    -->
     <keybind key="W-o">
       <action name="Execute">
         <name>reconfigure openbox</name>

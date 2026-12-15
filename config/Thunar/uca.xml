@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <actions>
 <action>
-	<icon>terminal</icon>
-	<name>open terminal here</name>
+	<icon>utilities-terminal</icon>
+	<name>Open Terminal Here</name>
 	<submenu></submenu>
-	<unique-id>1727731380187028-1</unique-id>
+	<unique-id>1-1</unique-id>
 	<command>sh -c &apos;cd %f;x-terminal-emulator&apos;</command>
-	<description>terminal in directory</description>
+	<description>Open terminal in containing directory</description>
 	<range></range>
 	<patterns>*</patterns>
+	<startup-notify/>
 	<directories/>
 </action>
 <action>

@@ -1,5 +1,5 @@
 add_newline = true
-scan_timeout = 20
+scan_timeout = 30
 format = """
 $time\
 $character $directory$git_branch$git_status$python$nodejs$rust$golang$memory_usage$battery$cmd_duration
@@ -18,18 +18,34 @@ truncate_to_repo = true
 home_symbol = "~"
 
 [git_branch]
+format = "[$symbol$branch(:$remote_branch)]($style) "
 symbol = " "
-style = "bold magenta"
+style = "bold purple"
 
 [git_status]
-style = "white"
-format = "$all_status "
-untracked = "✱${count} "
-modified = "✎${count} "
-staged = "+${count} "
-ahead = "↑${count} "
-behind = "↓${count} "
-conflicted = "‼ "
+conflicted = "="
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇕⇡${ahead_count}⇣${behind_count}"
+untracked = "?${count}"
+stashed = "*${count}"
+modified = "!${count}"
+staged = "+${count}"
+renamed = "»${count}"
+deleted = "✘${count}"
+
+[git_commit]
+format = '[($hash$tag)]($style) '
+style = "bold green"
+only_detached = true
+tag_disabled = false
+tag_symbol = " 🏷 "
+
+[git_state]
+format = '[($state( $progress_current of $progress_total))]($style) '
+cherry_pick = "[🍒 PICKING](bold red)"
+rebase = "[REBASING](bold yellow)"
+merge = "[MERGING](bold blue)"
 
 [python]
 symbol = "🐍 "
