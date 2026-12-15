@@ -51,7 +51,7 @@ for c in "$CPU"/cpu[0-9]*; do
 done
 
 # ── disable deep C-states (everything deeper than C1E) ───────
-for s in "$CPU"/cpu0/cpuidle/state*; do
+for s in "$CPU"/cpu[0-9]*/cpuidle/state*; do
     [[ -e "$s/disable" ]] || continue
     name="$(cat "$s/name" 2>/dev/null)"
     case "$name" in
@@ -82,10 +82,15 @@ restore() {
 }
 trap restore EXIT
 
-echo "  nexuiz: $(basename "$launcher")  (nice -n -5; perf tweaks auto-restore)"
+echo "  nexuiz: $(basename "$launcher")  (nice -5; perf tweaks auto-restore)"
 # Deliberately NOT exec: exec replaces this shell, so the EXIT trap above
 # can never fire and the box would be left in performance mode with deep
 # C-states disabled forever (that bug was live until 2026-12-07). Run the
 # game as a child instead: it still inherits the nice level, and when it
 # quits this shell exits, the trap runs, and everything is restored.
-nice -n -5 "$launcher" "$@"
+# Priority: RLIMIT_NICE is 0/0 on Debian, so unprivileged nice -n -5 is
+# refused - it warned and ran the game at nice 0 (the boost never
+# actually happened before 2026-12-08). Renice THIS shell via sudo
+# instead; the game inherits -5. Degrades to nice 0 if sudo can't run.
+sudo renice -n -5 -p $$ >/dev/null 2>&1 || true
+"$launcher" "$@"
