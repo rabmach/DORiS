@@ -488,3 +488,38 @@ main (cmp), so the fix went into the CHECK, never into a vendor copy
 before it stops a restore on the difference. Same family as BUG-002:
 a typo in the safety harness shoots the patient.
 
+### BUG-017 — scripts copy loop skipped dotfiles: every Thunar action died on fresh installs (2026-12-16, found during kit-vs-live audit)
+
+**Symptom (fresh installs only):** `~/.local/share/scripts/` arrived with
+the 14 visible category dirs but without `.common-functions.sh`,
+`.pkg-map.sh` or `.po/`. Every category script sources the first of those
+(298 files - 300 references counting the two dotfiles' self-mentions), so
+right-click actions failed on the very first source line. A live box never
+shows it: its dotfiles predate the restore loop.
+
+**Root cause (tasks/user/10-config.sh):** `for item in "$ASSET_SCRIPTS/"*`
+- a glob's `*` never matches names beginning with `.`. That is what
+"hidden" means: the wildcard skips them, no permission involved. The
+`home/` block already carried the cure (dual pattern + `case .|..` skip);
+the scripts block never got it. Selftest couldn't catch it: it
+syntax-checks what exists, never asserts what should have arrived.
+
+**Fix:** the scripts loop now mirrors the `home/` block:
+`for item in "$ASSET_SCRIPTS/".* "$ASSET_SCRIPTS/"*` with the explicit
+`.`/`..` skip and the existing `-e` guard (literal patterns from an empty
+dir fall through to the guard). Selftest grew a guard for the pattern.
+
+**Proof:** real kit dir: old glob 14 entries, new glob 17 - the three dot
+entries now covered (`.common-functions.sh`, `.pkg-map.sh`, `.po/`);
+empty-dir safety 0 iterations; `bash -n` clean; selftest hard 0 warn 0.
+Same round adopted the live `.common-functions.sh` v30.16.3 over the
+kit's v30.15.1 (live newer: Wayland DISPLAY detection, field-separator
+newline conversion for paths with spaces, `$SCRIPT_DIR` quoting) -
+sanitize-checked, no personal strings.
+
+**Lesson:** "hidden" is a glob rule, not a permission - any
+`for x in dir/*` loop in the kit is a dotfile-omission bug waiting. The
+copy loops in config/bin/Pictures share the pattern but ship no
+top-level dotfiles today (latent, flagged). And a validator that only
+reads what is present cannot see what is missing.
+

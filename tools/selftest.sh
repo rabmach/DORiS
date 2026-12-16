@@ -20,6 +20,8 @@
 ###   * the GTK theme/icon names in settings resolve under local/share
 ###   * the openbox theme in rc.xml and geany's color_scheme resolve in the kit
 ###   * home/films.txt present, package lists parse, hardening intact
+###   * the scripts copy loop carries its dotfile pattern (BUG-017:
+###     a bare glob * silently skips dot-names)
 set -Euo pipefail
 
 DORIS_DIR="${DORIS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -180,10 +182,10 @@ fi
 [[ -f tools/gendoc.sh ]] || hard "tools/gendoc.sh missing (the doc can't be built)"
 [[ -f docs/creed.md ]] || soft "docs/creed.md missing - the doc carries no why"
 if grep -q '^announce()' lib.sh 2>/dev/null; then
-    re='^announce "[^"]+" "[^"]+"$'
+    re='^[[:space:]]*announce "[^"]+" "[^"]+"$'
     spoke=0
     while IFS= read -r -d '' f; do
-        if ! grep -q '^announce "' "$f"; then
+        if ! grep -qE '^[[:space:]]*announce "' "$f"; then
             hard "task never speaks (no announce call): $f"
             continue
         fi
@@ -192,12 +194,23 @@ if grep -q '^announce()' lib.sh 2>/dev/null; then
             if ! [[ "$line" =~ $re ]]; then
                 hard "malformed announce line in $f: $line"
             fi
-        done < <(grep '^announce "' "$f")
+        done < <(grep -E '^[[:space:]]*announce "' "$f")
     done < <(find tasks/system tasks/user -name '*.sh' -print0 | sort -z)
     [[ "$spoke" -gt 0 ]] && say "  ok: $spoke tasks speak"
 else
     hard "lib.sh has no announce() - the doc's source is missing"
 fi
+
+# ── 11. the scripts copy loop must cover dotfiles (BUG-017) ───
+# A glob's `*` never matches names starting with `.` - that IS what
+# "hidden" means. Without the dual pattern, .common-functions.sh /
+# .pkg-map.sh / .po never land on a fresh install and every category
+# Thunar script dies sourcing its helper. Tripwire against someone
+# "simplifying" the loop back to a bare *.
+grep -qF '"$ASSET_SCRIPTS/".* "$ASSET_SCRIPTS/"*' tasks/user/10-config.sh \
+    || hard "10-config.sh scripts loop lost its dotfile pattern (BUG-017: * skips dot-names)"
+[[ -s local/share/scripts/.common-functions.sh ]] \
+    || hard "kit is missing local/share/scripts/.common-functions.sh (every Thunar script sources it)"
 
 # ── summary ──────────────────────────────────────────────────
 say ""

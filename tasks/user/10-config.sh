@@ -52,15 +52,35 @@ if [[ -d "$DORIS_DIR/bin" ]]; then
 fi
 
 # ── ~/.local/share/scripts/ (Thunar custom-action scripts) ──
+# BUG-017: a glob's `*` never matches names starting with `.` - that IS what
+# "hidden" means, the wildcard skips them (no permission involved). So
+# .common-functions.sh, .pkg-map.sh and .po/ never landed on fresh installs
+# and every category script failed sourcing its helper. Mirror the home/
+# block: both patterns, skip . and .. explicitly.
 if [[ -d "$ASSET_SCRIPTS" ]]; then
+    announce "BUILT ON GIANTS" "Your right-click menu is a mix of DORiS's own handiness and the nautilus-scripts collection from https://github.com/cfgnunes/nautilus-scripts - carried inside the kit so a restore needs no network. DORiS is built on the shoulders of giants and we never hide from that: we sing the praises of the ecosystem. It is a snapshot in time; upstream improves it now and then."
     log "Restoring ~/.local/share/scripts/ ..."
     ensure_dir "$CURRENT_HOME/.local/share"
-    for item in "$ASSET_SCRIPTS/"*; do
+    for item in "$ASSET_SCRIPTS/".* "$ASSET_SCRIPTS/"*; do
+        name=$(basename "$item")
+        case "$name" in .|..) continue ;; esac
         [[ -e "$item" ]] || continue
-        backup_and_copy_dir "$item" "$CURRENT_HOME/.local/share/scripts/$(basename "$item")"
+        if [[ -d "$item" ]]; then
+            backup_and_copy_dir "$item" "$CURRENT_HOME/.local/share/scripts/$name"
+        else
+            backup_and_copy "$item" "$CURRENT_HOME/.local/share/scripts/$name"
+        fi
     done
     chmod -R +x "$CURRENT_HOME/.local/share/scripts/"
     log "  Made ~/.local/share/scripts/ executable."
+    # Delivery receipt: errexit means reaching here = every cp -a landed.
+    # Heart check covers the one hole errexit cannot see - a kit that
+    # shipped without its own helper.
+    if [[ -s "$CURRENT_HOME/.local/share/scripts/.common-functions.sh" ]]; then
+        log "  Whole collection in place: $(find "$ASSET_SCRIPTS" -mindepth 1 -maxdepth 1 | wc -l) entries, helpers included."
+    else
+        warn "  .common-functions.sh did not land - right-click actions will not run."
+    fi
 fi
 
 # ── Hidden dotfiles + regular home files from home/ ─────────

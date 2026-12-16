@@ -6,7 +6,7 @@
 # Author: Cristiano Fraga G. Nunes
 # Repository: https://github.com/cfgnunes/nautilus-scripts
 # License: MIT License
-# Version: 30.15.1
+# Version: 30.16.3
 # =============================================================================
 
 # This file contains functions and constants sourced by scripts.
@@ -111,11 +111,11 @@ declare -A I18N_DATA=()
 #     directories created by the '_get_filename_next_suffix' function during
 #     concurrent executions. Each process creates a uniquely named subdirectory
 #     here (using 'mkdir'), which acts as a lightweight synchronization
-#     mechanism. The idea to prevent name conflicts by race conditions when
+#     mechanism. The idea is to prevent name conflicts by race conditions when
 #     multiple processes attempt to generate filenames simultaneously.
 # - '$TEMP_DIR_ITEMS_TO_REMOVE': This directory is used for temporary items
 #     scheduled for removal after the scripts' tasks finish executing.
-# - '$TEMP_DIR_LOGS' This directory stores temporary error logs generated
+# - '$TEMP_DIR_LOGS': This directory stores temporary error logs generated
 #     during the execution of the scripts.
 # - '$TEMP_DIR_STORAGE_TEXT': This directory stores text files from output data
 #     produced by parallel tasks during the execution of the scripts.
@@ -137,7 +137,7 @@ mkdir -p "$TEMP_DIR_TASK"
 # Function: _cleanup_on_exit
 #
 # Description:
-#   This function performs cleanup tasks when the script exits. Its removes
+#   This function performs cleanup tasks when the script exits. It removes all
 #   temporary directories or files that were created during the script's
 #   execution.
 _cleanup_on_exit() {
@@ -270,8 +270,8 @@ _log_error() {
 # Function: _logs_consolidate
 #
 # Description:
-#   This function compiles all error logs from a temporary directory and into a
-#   single consolidated log file.
+#   This function compiles all error logs from a temporary directory and saves
+#   them into a single consolidated log file.
 #
 # Parameters:
 #   $1 (output_dir): Optional. The directory where the consolidated log
@@ -295,7 +295,7 @@ _logs_consolidate() {
     # If the file already exists, add a suffix.
     log_file_output=$(_get_filename_next_suffix "$log_file_output")
 
-    # Compile log errors in a single file.
+    # Compile errors logs in a single file.
     {
         printf "Script: '%s'.\n" "$(_get_script_name)"
         printf "Total errors: %s.\n\n" "$log_files_count"
@@ -744,7 +744,7 @@ _deps_install_packages() {
     fi
 
     local msg=""
-    msg="$(_i18n 'Installing the packages. Please, wait...')"
+    msg="$(_i18n 'Installing the packages. Please wait...')"
     _display_wait_box_message "$msg" "0"
 
     # Iterate over each detected package manager.
@@ -1122,7 +1122,7 @@ _directory_push() {
 #   This function filters a list of files or directories.
 #
 # Parameters:
-#   $1 (input_files): A space-separated string containing file or
+#   $1 (input_files): A field-separated string containing file or
 #      directory paths to filter. These paths are passed to the 'find'
 #      command.
 #   $2 (par_type): A string specifying the type of file to search for.
@@ -1355,6 +1355,8 @@ _make_temp_dir_local() {
     local output_dir=$1
     local basename=$2
     local temp_dir=""
+    local item_remove=""
+
     temp_dir=$(mktemp --directory \
         --tmpdir="$output_dir" "$basename.XXXXXXXX.tmp")
 
@@ -1560,7 +1562,7 @@ _is_directory_empty() {
 # Function: _display_file_selection_box
 #
 # Description:
-#   This function display a GUI dialog box to allow the user to select a file.
+#   This function displays a GUI dialog box to allow the user to select a file.
 #
 # Parameters:
 #   $1 (title): Optional. Title of the window.
@@ -1875,7 +1877,7 @@ _display_select_box() {
     fi
 
     if [[ -z "$list" ]]; then
-        # NOTE: Some Zenity versions crash  with
+        # NOTE: Some Zenity versions crash with
         # an empty list (Segmentation fault).
         list=" "
     else
@@ -1918,7 +1920,7 @@ _display_select_box() {
     # Get the system limit for arguments.
     local arg_max=""
     local msg_size=""
-    local safet_margin=65536 # Reserve space for extra args.
+    local safe_margin=65536 # Reserve space for extra args.
     arg_max=$(getconf "ARG_MAX")
     msg_size=$(printf "%s" "$list" | wc -c)
 
@@ -1928,7 +1930,7 @@ _display_select_box() {
     btn_cancel="$(_i18n 'Cancel')"
 
     _display_lock
-    if ((msg_size > arg_max - safet_margin)); then
+    if ((msg_size > arg_max - safe_margin)); then
         list=$(tr "$FIELD_SEPARATOR" "\n" <<<"$list")
 
         # HACK: Workaround for '--list'. Use stdin instead of passing
@@ -2116,7 +2118,7 @@ _display_password_box_define() {
 
     # Check if '$password' is not empty.
     if [[ -z "$password" ]]; then
-        msg="$(_i18n 'The password can not be empty!')"
+        msg="$(_i18n 'The password cannot be empty!')"
         _display_error_box "$msg"
         return 1
     fi
@@ -2274,7 +2276,7 @@ _display_result_box() {
 _display_wait_box() {
     local open_delay=${1:-"2"}
     local msg=""
-    msg="$(_i18n 'Running the task. Please, wait...')"
+    msg="$(_i18n 'Running the task. Please wait...')"
 
     _display_wait_box_message "$msg" "$open_delay"
 }
@@ -2287,7 +2289,7 @@ _display_wait_box() {
 #
 # Parameters:
 #   $1 (message): The message to display inside the wait box (e.g.,
-#      "Running the task. Please, wait...").
+#      "Running the task. Please wait...").
 #   $2 (open_delay): Optional. The delay (in seconds) before the wait box
 #      is shown. Defaults to 2 seconds if not provided.
 _display_wait_box_message() {
@@ -2321,7 +2323,7 @@ _display_wait_box_message() {
         local btn_cancel=""
         btn_cancel="$(_i18n 'Cancel')"
 
-        # Launch a background thread for Zenity 'wait box':
+        # Launch a background process for Zenity 'wait box':
         #   - Waits for the defined delay.
         #   - Opens the Zenity 'wait box' if the control flag still exists.
         #   - If Zenity 'wait box' fails or is cancelled, exit the script.
@@ -2591,14 +2593,15 @@ _is_file_manager_session() {
 #
 # Description:
 #   This function checks whether the script is running in a graphical user
-#   interface (GUI) session. It does so by checking if the 'DISPLAY'
-#   environment variable is set, which is typically present in GUI sessions.
+#   interface (GUI) session. It does so by checking if the 'DISPLAY' or
+#   'WAYLAND_DISPLAY' environment variable is set, which is typically present
+#   in GUI sessions.
 #
 # Returns:
 #   0 (true): If is a GUI session.
 #   1 (false): If is not a GUI session.
 _is_gui_session() {
-    if [[ -n "${DISPLAY:-}" ]]; then
+    if [[ -n "${DISPLAY:-}" ]] || [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
         return 0
     fi
     return 1
@@ -2719,7 +2722,7 @@ _xdg_get_default_app() {
         if [[ "$quiet" == "true" ]]; then
             return 1
         fi
-        msg="$(_i18n 'Could not find the executable to open MIME type:')"
+        msg="$(_i18n 'Could not find an application for the MIME type:')"
         _display_error_box "$msg '$mime'!"
         _exit_script
     fi
@@ -3103,7 +3106,7 @@ _validate_file_mime() {
 #   each file.
 #
 # Parameters:
-#   $1 (input_files): A space-separated string containing the paths of the
+#   $1 (input_files): A field-separated string containing the paths of the
 #      files to validate. These files will be checked for the MIME type
 #      pattern.
 #   $2 (par_select_mime): Optional. The MIME type pattern (or regular
@@ -3197,7 +3200,7 @@ _validate_files_count() {
     # Check if there is at least one valid file.
     if ((valid_items_count == 0)); then
         if [[ -n "$par_select_extension" ]]; then
-            msg="$(_i18n 'You must select files with extension:')"
+            msg="$(_i18n 'You must select files with the extension:')"
             _display_error_box "$msg $extension_label!"
         else
             if [[ -n "$par_select_mime" ]] || [[ -z "$par_type" ]]; then
@@ -3394,7 +3397,7 @@ _get_output_filename() {
 #   manager.
 #
 # Parameters:
-#   $1 (items): A space-separated list of file or directory paths whose
+#   $1 (items): A field-separated list of file or directory paths whose
 #      locations will be opened. Paths can be relative or absolute.
 #   $2 (resolve_links): A boolean-like string ('true' or 'false') indicating
 #      whether symbolic links in the provided paths should be resolved to their
@@ -3415,7 +3418,11 @@ _open_items_locations() {
     local working_dir=""
     working_dir=$(_get_working_directory)
     if [[ -n "$working_dir" ]]; then
+        # Convert the list of items to a newline-separated list and
+        # restore the absolute paths.
+        items=$(tr "$FIELD_SEPARATOR" "\n" <<<"$items")
         items=$(sed "s|^\(\./\)\?\([^/].*\)|$working_dir/\2|" <<<"$items")
+        items=$(tr "\n" "$FIELD_SEPARATOR" <<<"$items")
     fi
 
     # Prepare items to be opened by the file manager.
@@ -3471,7 +3478,7 @@ _open_items_locations() {
 #   This function opens a list of URLs in the system's default web browser.
 #
 # Parameters:
-#   $1 (urls): A space-separated list of URLs to be opened. Each URL
+#   $1 (urls): A field-separated list of URLs to be opened. Each URL
 #      should be a valid web address (e.g., "http://example.com").
 _open_urls() {
     local urls=$1
@@ -3884,7 +3891,7 @@ _i18n_initialize() {
     fi
 
     local lang_full="${LANG%%.*}"      # e.g. 'pt_BR.UTF-8' to 'pt_BR'.
-    local lang_base="${lang_full%%_*}" # e.g. 'pt_BR to' 'pt'.
+    local lang_base="${lang_full%%_*}" # e.g. 'pt_BR' to 'pt'.
     local po_file=""
 
     # Try full locale first (e.g. pt_BR.po).
@@ -4051,6 +4058,6 @@ _initialize_homebrew
 
 # If running from a supported file manager and the scripts directory is
 # writable, update the list of recently accessed scripts.
-if _is_file_manager_session && [[ -w $SCRIPT_DIR ]]; then
+if _is_file_manager_session && [[ -w "$SCRIPT_DIR" ]]; then
     _recent_scripts_add
 fi

@@ -116,7 +116,7 @@ PREFACE
             echo "$body"
             echo ""
             has=1
-        done < <(grep '^announce "' "$task" 2>/dev/null)
+        done < <(grep -E '^[[:space:]]*announce "' "$task" 2>/dev/null | sed 's/^[[:space:]]*//')
         if [[ "$has" == 0 ]]; then
             echo "*(this task hasn't learned to speak yet)*"
             echo ""
