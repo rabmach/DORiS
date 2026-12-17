@@ -109,7 +109,7 @@ esac
 ########################################################################
 
 if [ -z "${CachePath}" ];then 
-    dataPath="/tmp/fore-$defaultLocation.json"
+    dataPath="/tmp/fore-${UID}-$defaultLocation.json"
 else
     dataPath="${CachePath}/fore-$defaultLocation.json"
 fi

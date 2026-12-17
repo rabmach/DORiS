@@ -83,7 +83,7 @@ option="$1"
 done
 
 if [ -z "${CachePath}" ];then 
-    dataPath="/tmp/wth-$defaultLocation.json"
+    dataPath="/tmp/wth-${UID}-$defaultLocation.json"
 else
     dataPath="${CachePath}/wth-$defaultLocation.json"
 fi

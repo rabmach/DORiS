@@ -581,3 +581,25 @@ so they no longer depend on the WM's PATH.
 fresh boot; file-on-disk is not the same as loaded configuration, and a
 login shell's PATH is frozen from when it started.
 
+
+### BUG-020 — shared /tmp weather cache collides between users (2026-12-17, user "lola")
+
+**Symptom:** after BUG-018 was fixed, Ctrl+U on lola's desktop showed
+`forecast.sh: line 147: /tmp/fore-4954677.json: Permission denied` (and
+the matching weather error).
+
+**Root cause:** `weather.sh` and `forecast.sh` cached API responses at
+`/tmp/wth-$defaultLocation.json` and `/tmp/fore-$defaultLocation.json`
+with no per-user isolation. On a shared box, two users watching the same
+city both resolve to the same path; the second user cannot overwrite the
+first user's file. Before BUG-018, lola accidentally used her API key as
+the location, so the filename was unique and the clash was hidden.
+
+**Fix:** default cache names now include the numeric UID:
+`/tmp/wth-${UID}-$defaultLocation.json` and
+`/tmp/fore-${UID}-$defaultLocation.json`. Explicit `-p CachePath` is
+left under the caller's chosen directory.
+
+**Proof:** as lola with a fresh `UID`-scoped cache file, both scripts
+read the cache and rendered clean weather/forecast output without
+touching machiner's `/tmp/*-4954677.json`.
