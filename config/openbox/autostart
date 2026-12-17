@@ -1,6 +1,6 @@
-[ -d ~/.screenlayout ] && "$(ls ~/.screenlayout/*.sh | head -1)"
-waldesk &
-solaar &
+#[ -d ~/.screenlayout ] && "$(ls ~/.screenlayout/*.sh | head -1)"
+~/bin/waldesk &
+#solaar &
 # numlock on; fires once per login
 mask=$(xset q | sed -n 's/.*LED mask: *//p')
 [ $(( 0x$mask & 2 )) -gt 0 ] || xdotool key Num_Lock
