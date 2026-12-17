@@ -523,3 +523,61 @@ copy loops in config/bin/Pictures share the pattern but ship no
 top-level dotfiles today (latent, flagged). And a validator that only
 reads what is present cannot see what is missing.
 
+### BUG-018 — weather config comments shifted every field on fresh restores (2026-12-17, new user "lola")
+
+**Symptom:** after restoring credentials into `~/.config/weather_sh.rc`,
+the Ctrl+U weather output and the Openbox Weather pipemenu died with
+`forecast.sh: line 270: [: -le: unary operator expected` and
+`line 279: [: : integer expression expected` (plus `line 93: too many
+arguments`). The weather command and pipemenu had both been working on
+the original box.
+
+**Root cause:** `bin/weather.sh` and `bin/forecast.sh` read the config by
+fixed line position (`line[0]=apiKey`, `line[1]=location`,
+`line[2]=degree`, `line[3]=icons`, `line[4]=colors`). The kit template
+`config/weather_sh.rc` carried two human-readable `#` comment lines at
+the top (the live box's own file was the bare 5-line version). Every
+field shifted left: the comment became the API key, the real key became
+the location, the city became the degree unit, and the colors flag stayed
+true. The API call returned an empty payload, no forecast dates were
+parsed, and the empty comparisons blew up at lines 270/279. Fresh
+restores only — live configs hid it, same class as BUG-017.
+
+**Fix:** both scripts now filter blank lines and `#` comment lines before
+indexing (`grep -vE '^[[:space:]]*(#|$)'`), quote the empty-key check,
+and treat the `YOUR_OWM_API_KEY` placeholder as unconfigured. The kit
+template is a clean 5-line file (`YOUR_OWM_API_KEY`,
+`YOUR_CITY_ID_OR_NAME`, `f`, `True`, `True`), and `tools/selftest.sh`
+gates that the template still has exactly 5 positional fields with the
+placeholder first.
+
+**Lesson:** positional config formats and comment headers don't mix;
+either the parser must ignore comments or the template must never carry
+them. Syntax checks pass either way because the script is valid — only
+the field indices are wrong.
+
+### BUG-019 — restored Openbox keybinds stayed dark until relogin (2026-12-17, new user "lola")
+
+**Symptom:** Ctrl+Alt+P did nothing after `./user-setup.sh` on a running
+desktop; it only started launching `~/bin/pick.sh` after logging out and
+back in.
+
+**Root cause (two layers):**
+1. Openbox reads `rc.xml`/`menu.xml` once at startup (or on
+   `--reconfigure`). Restoring into a live session overwrote the files but
+   never told the running WM to reload them.
+2. The newly created user's `~/.profile` only adds `~/bin` to PATH if the
+   directory already exists at login. Before the restore it doesn't, so
+   the running Openbox's environment has no `~/bin` — bare commands like
+   `pick.sh` in `rc.xml` fail even after a reload.
+
+**Fix:** `user-setup.sh` now runs `openbox --reconfigure` (as the target
+user when invoked via sudo, only if that user's Openbox is running and a
+display is reachable), so restored keybinds/menus go live immediately;
+all kit-shipped `~/bin` commands in `rc.xml` are addressed as `~/bin/...`
+so they no longer depend on the WM's PATH.
+
+**Lesson:** a restore into a live session is a different contract from a
+fresh boot; file-on-disk is not the same as loaded configuration, and a
+login shell's PATH is frozen from when it started.
+

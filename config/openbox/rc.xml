@@ -412,7 +412,7 @@
     <keybind key="W-c">
       <action name="Execute">
         <name>spoken greeting</name>
-        <command>saygreet</command>
+        <command>~/bin/saygreet</command>
       </action>
     </keybind>
     <keybind key="W-e">
@@ -431,7 +431,7 @@
       <action name="Execute">
         <name>Nexuiz</name>
         <!-- <execute>sh ~/Nexuiz/nexuiz-linux-glx.sh</execute> -->
-        <execute>nexuiz</execute>
+        <execute>~/bin/nexuiz</execute>
       </action>
     </keybind>
     <keybind key="W-h">
@@ -468,7 +468,7 @@
     <keybind key="W-n">
       <action name="Execute">
         <name>play music</name>
-        <command>tunes</command>
+        <command>~/bin/tunes</command>
       </action>
     </keybind>
 <!--
@@ -482,7 +482,7 @@
     <keybind key="W-o">
       <action name="Execute">
         <name>reconfigure openbox</name>
-        <command>obr</command>
+        <command>~/bin/obr</command>
       </action>
     </keybind>
     <!--
@@ -515,7 +515,7 @@
     <keybind key="W-s">
       <action name="Execute">
         <name>screencapture</name>
-        <command>scrad</command>
+        <command>~/bin/scrad</command>
       </action>
     </keybind>
     <keybind key="W-t">
@@ -545,7 +545,7 @@
     <keybind key="W-x">
       <action name="Execute">
         <name>kill tunes</name>
-        <command>killtunes</command>
+        <command>~/bin/killtunes</command>
       </action>
     </keybind>
     <keybind key="W-y">
@@ -586,7 +586,7 @@
     <keybind key="C-A-n">
       <action name="Execute">
         <name>nag, reminder</name>
-        <command>nag-zen</command>
+        <command>~/bin/nag-zen</command>
       </action>
     </keybind>
     <keybind key="C-A-f">
@@ -604,7 +604,7 @@
     <keybind key="C-A-p">
       <action name="Execute">
         <name>movie picker</name>
-        <command>pick.sh</command>
+        <command>~/bin/pick.sh</command>
       </action>
     </keybind>
     <keybind key="C-A-T">

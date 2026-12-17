@@ -117,6 +117,29 @@ if ! run_tasks "$DORIS_USER_DIR"; then
     exit 1
 fi
 
+# Openbox reads rc.xml/menu.xml at startup. Restoring into a live session
+# (a new user on an already-running desk) otherwise leaves the restored
+# keybinds and menus dark until logout. Reload only when this user's
+# openbox is actually running; harmless no-op on headless/first-boot runs.
+if ! $DRY_RUN && command -v openbox >/dev/null 2>&1 \
+   && command -v pgrep >/dev/null 2>&1 \
+   && pgrep -u "$CURRENT_USER" -x openbox >/dev/null 2>&1; then
+    reloaded=false
+    if [[ "$(id -u)" -eq 0 ]]; then
+        if [[ -n "${DISPLAY:-}" ]] && runuser -u "$CURRENT_USER" -- env \
+            HOME="$CURRENT_HOME" DISPLAY="$DISPLAY" \
+            XAUTHORITY="${XAUTHORITY:-$CURRENT_HOME/.Xauthority}" \
+            openbox --reconfigure >/dev/null 2>&1; then
+            reloaded=true
+        fi
+    elif openbox --reconfigure >/dev/null 2>&1; then
+        reloaded=true
+    fi
+    if $reloaded; then
+        log "Openbox reloaded - restored keybinds and menus are live now."
+    fi
+fi
+
 # After a successful run the welcome text is available; show it now so the
 # user sees the credentials reminder while the restore is fresh in their head.
 WELCOME="$CURRENT_HOME/.config/doris/welcome.txt"

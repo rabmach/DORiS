@@ -26,7 +26,9 @@ if [ "$1" == "-r" ];then
 fi
 
 if [ -f "$ConfigFile" ];then
-    readarray -t line < "$ConfigFile"
+    # 5 positional lines only; ignore blank lines and # comments so a
+    # commented template cannot shift apiKey/location/degree/icons/colors
+    readarray -t line < <(grep -vE '^[[:space:]]*(#|$)' "$ConfigFile")
     apiKey=${line[0]}
     defaultLocation=${line[1]}
     degreeCharacter=${line[2]}
@@ -86,7 +88,7 @@ else
     dataPath="${CachePath}/wth-$defaultLocation.json"
 fi
 
-if [ -z $apiKey ];then
+if [ -z "$apiKey" ] || [ "$apiKey" = "YOUR_OWM_API_KEY" ];then
     echo "No API Key specified in rc, script, or command line."
     exit
 fi

@@ -212,6 +212,20 @@ grep -qF '"$ASSET_SCRIPTS/".* "$ASSET_SCRIPTS/"*' tasks/user/10-config.sh \
 [[ -s local/share/scripts/.common-functions.sh ]] \
     || hard "kit is missing local/share/scripts/.common-functions.sh (every Thunar script sources it)"
 
+# ── 11b. weather rc template must match the 5 positional fields ──
+# bin/weather.sh and bin/forecast.sh read apiKey, location, degree unit,
+# icons and colors by line position. A comment/blank header in the kit
+# template shifted every field on fresh restores (BUG-018).
+if [[ -f config/weather_sh.rc ]]; then
+    w_lines=$(grep -vE '^[[:space:]]*(#|$)' config/weather_sh.rc || true)
+    w_count=$(printf '%s\n' "$w_lines" | sed '/^$/d' | wc -l)
+    w_first=$(printf '%s\n' "$w_lines" | sed -n '1p')
+    [[ "$w_count" -eq 5 ]] \
+        || hard "config/weather_sh.rc has $w_count positional fields, expected 5 (apiKey/location/degree/icons/colors)"
+    [[ "$w_first" == "YOUR_OWM_API_KEY" ]] \
+        || soft "config/weather_sh.rc first field is not YOUR_OWM_API_KEY placeholder"
+fi
+
 # ── 12. runtime contracts in throwaway kit + HOME ────────────
 if [[ -x tools/runtime-selftest.sh ]]; then
     if tools/runtime-selftest.sh >/dev/null 2>&1; then
