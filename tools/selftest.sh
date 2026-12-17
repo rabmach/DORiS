@@ -180,7 +180,7 @@ fi
 # call (two quoted args, no embedded double quotes - gendoc parses
 # these lines verbatim).
 [[ -f tools/gendoc.sh ]] || hard "tools/gendoc.sh missing (the doc can't be built)"
-[[ -f docs/creed.md ]] || soft "docs/creed.md missing - the doc carries no why"
+[[ -f docs/02-creed.md ]] || soft "docs/02-creed.md missing - the doc carries no why"
 if grep -q '^announce()' lib.sh 2>/dev/null; then
     re='^[[:space:]]*announce "[^"]+" "[^"]+"$'
     spoke=0
@@ -211,6 +211,17 @@ grep -qF '"$ASSET_SCRIPTS/".* "$ASSET_SCRIPTS/"*' tasks/user/10-config.sh \
     || hard "10-config.sh scripts loop lost its dotfile pattern (BUG-017: * skips dot-names)"
 [[ -s local/share/scripts/.common-functions.sh ]] \
     || hard "kit is missing local/share/scripts/.common-functions.sh (every Thunar script sources it)"
+
+# ── 12. runtime contracts in throwaway kit + HOME ────────────
+if [[ -x tools/runtime-selftest.sh ]]; then
+    if tools/runtime-selftest.sh >/dev/null 2>&1; then
+        say "  ok: runtime selftest"
+    else
+        hard "runtime selftest failed (run tools/runtime-selftest.sh for details)"
+    fi
+else
+    hard "tools/runtime-selftest.sh missing or not executable"
+fi
 
 # ── summary ──────────────────────────────────────────────────
 say ""

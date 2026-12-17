@@ -80,7 +80,10 @@ fi
 # would otherwise land root-owned until each task's end-of-run chown - too
 # late for the run-as-user steps, and a root-owned home breaks a plain-user
 # invocation with "mkdir: Permission denied" all over.
-settle_ownership
+# DRY_RUN must change nothing - not even ownership.
+if [[ "$DRY_RUN" != true ]]; then
+    settle_ownership
+fi
 
 # ── Plain-user resilience (no sudo) ──────────────────────
 # Without root, the kit's logs may still be root-owned from a sudo restore
@@ -88,7 +91,7 @@ settle_ownership
 # Don't flood stderr with tee failures - fall back to a writable log in the
 # home, and give a single clear message if the home itself isn't writable
 # instead of a wall of mkdir errors.
-if [[ "$(id -u)" -ne 0 ]]; then
+if [[ "$DRY_RUN" != true && "$(id -u)" -ne 0 ]]; then
     if [[ ! -w "$LOG_FILE" ]]; then
         export LOG_FILE="$HOME/.doris-user-setup.log"
         export ERROR_FILE="$HOME/.doris-user-setup-errors.log"

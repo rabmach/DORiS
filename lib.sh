@@ -27,8 +27,12 @@ else
     export CURRENT_USER="$(whoami)"
 fi
 export CURRENT_HOME
-CURRENT_HOME="$(getent passwd "$CURRENT_USER" | cut -d: -f6 2>/dev/null)"
-[[ -n "$CURRENT_HOME" ]] || CURRENT_HOME="$HOME"
+if [[ -n "${DORIS_TEST_HOME:-}" ]]; then
+    CURRENT_HOME="$DORIS_TEST_HOME"   # explicit test seam; no production effect
+else
+    CURRENT_HOME="$(getent passwd "$CURRENT_USER" | cut -d: -f6 2>/dev/null)"
+    [[ -n "$CURRENT_HOME" ]] || CURRENT_HOME="$HOME"
+fi
 
 # System state markers live here (root-owned, survives across users).
 export DORIS_STATE="/etc/doris"
@@ -48,13 +52,34 @@ export HARDEN_DIR="$DORIS_DIR/hardening"
 # A reasonable default router DNS when the gateway can't be detected.
 export DEFAULT_ROUTER_DNS="${DNS_SERVER:-192.168.1.1}"
 
-mkdir -p "$(dirname "$LOG_FILE")" "$BACKUP_BASE"
-
 # ── Logging ─────────────────────────────────────────────────
-log()  { echo "[$(date '+%H:%M:%S')]  $*" | tee -a "$LOG_FILE"; }
-info() { echo "  -> $*" | tee -a "$LOG_FILE"; }
-warn() { echo "  [WARN] $*" | tee -a "$LOG_FILE"; echo "[WARN] $*" >> "$ERROR_FILE"; }
-error(){ echo "  [ERROR] $*" | tee -a "$LOG_FILE" >&2; echo "[ERROR] $*" >> "$ERROR_FILE"; }
+# DRY_RUN is side-effect-free: narration still prints, but no log/error
+# files (or backup dirs) are created or touched.
+_log_dirs() { mkdir -p "$(dirname "$LOG_FILE")" "$BACKUP_BASE" 2>/dev/null || true; }
+_emit_line() {  # $1=out|err, $2=true to append ERROR_FILE, $3=message
+    local where="$1" to_error="$2" msg="$3"
+    if [[ "${DRY_RUN:-false}" == "true" ]]; then
+        case "$where" in
+            err) printf '%s\n' "$msg" >&2 ;;
+            *)   printf '%s\n' "$msg" ;;
+        esac
+        return 0
+    fi
+    _log_dirs
+    case "$where" in
+        err) printf '%s\n' "$msg" | tee -a "$LOG_FILE" >&2 ;;
+        *)   printf '%s\n' "$msg" | tee -a "$LOG_FILE" ;;
+    esac
+    if [[ "$to_error" == "true" ]]; then
+        local file_msg="$msg"
+        [[ "$file_msg" == "  "* ]] && file_msg="${file_msg#  }"
+        printf '%s\n' "$file_msg" >> "$ERROR_FILE"
+    fi
+}
+log()  { _emit_line out false "[$(date '+%H:%M:%S')]  $*"; }
+info() { _emit_line out false "  -> $*"; }
+warn() { _emit_line out true "  [WARN] $*"; }
+error(){ _emit_line err true "  [ERROR] $*"; }
 die()  { error "$*"; exit 2; }
 
 # ── Announcements ───────────────────────────────────────────
@@ -88,11 +113,9 @@ announce() {
 }
 
 header() {
-    echo "" | tee -a "$LOG_FILE"
-    echo "==============================================" | tee -a "$LOG_FILE"
-    echo "  $*" | tee -a "$LOG_FILE"
-    echo "==============================================" | tee -a "$LOG_FILE"
-    echo "" | tee -a "$LOG_FILE"
+    local banner
+    printf -v banner '\n==============================================\n  %s\n==============================================\n' "$*"
+    _emit_line out false "$banner"
 }
 
 # ── Privilege helpers ───────────────────────────────────────
@@ -326,23 +349,26 @@ detect_gateway() {
 # to the LAN router; direct mode pins to nothing - DNS rides DHCP
 # (the stubby/DoT layer is retired; untrusted links get a plain warning).
 doris_dns_server() {
-    local mode
+    local mode gw fallback
     mode="$(state_get mode)"
     if [[ "$mode" == "direct" ]]; then
         echo ""
-    else
-        local gw
-        gw="$(state_get router-ip)"
-        [[ -n "$gw" ]] && echo "$gw" || echo "$DEFAULT_ROUTER_DNS"
+        return 0
     fi
+    gw="$(state_get router-ip)"
+    if [[ -n "$gw" ]]; then
+        echo "$gw"
+        return 0
+    fi
+    fallback="${DEFAULT_ROUTER_DNS:-${DNS_SERVER:-192.168.1.1}}"
+    echo "${fallback:-192.168.1.1}"
 }
 
 # Hard requirement: DORiS cannot install anything without networking.
 # Probe a real TCP connect so ICMP-blocked networks still pass.
 require_network() {
     local tries=0
-    until (exec 3<>/dev/tcp/deb.debian.org/443) 2>/dev/null; do
-        exec 3>&- 2>/dev/null || true
+    until timeout 8 bash -c 'exec 3<>/dev/tcp/deb.debian.org/443' 2>/dev/null; do
         tries=$((tries + 1))
         if [[ $tries -ge 6 ]]; then
             die "No network connectivity (deb.debian.org:443 unreachable)." \
@@ -350,7 +376,6 @@ require_network() {
         fi
         sleep 2
     done
-    exec 3>&- 2>/dev/null || true
     log "Network OK - deb.debian.org:443 reachable."
 }
 
@@ -405,7 +430,7 @@ apply_tokens_tree() {
 run_tasks() {
     local dir="$1"
 
-    local TOTAL=0 PASSED=0
+    local TOTAL=0 PASSED=0 PLANNED=0
     local -a FAILED_LIST=()
     local DRY="${DRY_RUN:-false}" ASK="${ASK:-false}"
 
@@ -430,6 +455,7 @@ run_tasks() {
         if $DRY; then
             desc=$(grep -E '^# [0-9][0-9] ' "$task" | head -1 | sed 's/^# //')
             info "[DRY-RUN] Would run: ${task_name}  $desc"
+            ((PLANNED++))
             continue
         fi
 
@@ -466,7 +492,11 @@ run_tasks() {
     echo "  DORiS SUMMARY"
     echo "=============================================="
     echo "  Tasks:   $TOTAL"
-    echo "  Passed:  $PASSED"
+    if $DRY; then
+        echo "  Would run: $PLANNED"
+    else
+        echo "  Passed:  $PASSED"
+    fi
     if [[ ${#FAILED_LIST[@]} -gt 0 ]]; then
         echo "  Failed:  ${#FAILED_LIST[@]}"
         for f in "${FAILED_LIST[@]}"; do
@@ -486,8 +516,10 @@ run_tasks() {
     echo "  Log:        $LOG_FILE"
     echo "  Errors:     $ERROR_FILE"
 
-    BACKUP_FILE=$(ls -t "$BACKUP_BASE/"*.tar.gz 2>/dev/null | head -1)
-    [[ -n "$BACKUP_FILE" ]] && echo "  Backup:     $BACKUP_FILE"
+    if compgen -G "$BACKUP_BASE/*.tar.gz" >/dev/null 2>&1; then
+        BACKUP_FILE=$(ls -t "$BACKUP_BASE/"*.tar.gz 2>/dev/null | head -1 || true)
+        [[ -n "$BACKUP_FILE" ]] && echo "  Backup:     $BACKUP_FILE"
+    fi
 
     [[ ${#FAILED_LIST[@]} -gt 0 ]] && return 1
     return 0

@@ -82,12 +82,12 @@ metaphor, it's how every good linux user you'll ever meet got that way.
 
 - machiner, via DORiS
 PREFACE
-    # the creed: docs/creed.md - the why (the education layer). Theme text,
+    # the creed: docs/02-creed.md - the why (the education layer). Theme text,
     # no behavioral claims, so it can't drift from the restore. Rendered
     # verbatim, machiner's voice, machiner's edits.
-    if [[ -f "$DORIS_DIR/docs/creed.md" ]]; then
+    if [[ -f "$DORIS_DIR/docs/02-creed.md" ]]; then
         echo ""
-        cat "$DORIS_DIR/docs/creed.md"
+        cat "$DORIS_DIR/docs/02-creed.md"
         echo ""
     fi
     echo ""

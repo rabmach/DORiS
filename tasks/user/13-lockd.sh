@@ -31,6 +31,63 @@ else
     exit 0
 fi
 
+# ── managed upstream age: fetch/verify when online; system age fallback ──
+log "ensuring managed upstream age (verified fetch; system age remains fallback)..."
+if LOCKD_QUIET_UPDATE_SUCCESS=1 "$LOCKD_BIN" --update-age; then
+    log "managed age ready: $("$LOCKD_BIN" --print-age 2>/dev/null || echo unknown)"
+else
+    warn "lockd managed age not installed/updated - system age remains; run 'lockd --update-age' when online."
+fi
+
+# ── weekly age-update checks (idempotent marker block) ──────
+# Monday + Thursday 09:00 local, matching lockd's published schedule, with
+# desktop context and LOCKD_SCHEDULED=1 so snooze works. Preserves every
+# user crontab line outside our markers; re-runs are no-ops.
+LOCKD_CRON_BEGIN="# >>> lockd update checks >>>"
+LOCKD_CRON_END="# <<< lockd update checks <<<"
+lockd_crontab() {
+    if [[ -n "${DORIS_TEST_CRONTAB:-}" ]]; then
+        "$DORIS_TEST_CRONTAB" "$@"
+    elif [[ "$(id -u)" -eq 0 ]]; then
+        runuser -u "$CURRENT_USER" -- crontab "$@"
+    else
+        crontab "$@"
+    fi
+}
+install_lockd_cron() {
+    local existing stripped block new runtime uid
+    if ! command -v crontab >/dev/null 2>&1; then
+        warn "crontab not found - lockd weekly update checks not scheduled."
+        return 0
+    fi
+    uid=$(id -u "$CURRENT_USER" 2>/dev/null || id -u)
+    runtime="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+    existing=$(lockd_crontab -l 2>/dev/null || true)
+    stripped=""
+    if [[ -n "$existing" ]]; then
+        stripped=$(printf '%s\n' "$existing" | awk -v b="$LOCKD_CRON_BEGIN" -v e="$LOCKD_CRON_END" '
+            $0 == b { skip=1; next }
+            $0 == e { skip=0; next }
+            !skip { print }
+        ')
+    fi
+    printf -v block '%s\n0 9 * * 1 LOCKD_SCHEDULED=1 DISPLAY=:0 XDG_RUNTIME_DIR=%s DBUS_SESSION_BUS_ADDRESS=unix:path=%s/bus %s --check-age\n0 9 * * 4 LOCKD_SCHEDULED=1 DISPLAY=:0 XDG_RUNTIME_DIR=%s DBUS_SESSION_BUS_ADDRESS=unix:path=%s/bus %s --check-age\n%s' \
+        "$LOCKD_CRON_BEGIN" "$runtime" "$runtime" "$LOCKD_BIN" "$runtime" "$runtime" "$LOCKD_BIN" "$LOCKD_CRON_END"
+    if [[ -n "$stripped" ]]; then
+        printf -v new '%s\n%s' "$stripped" "$block"
+    else
+        new="$block"
+    fi
+    if [[ "$new" == "$existing" ]]; then
+        log "update-check crontab already present - left alone."
+    elif printf '%s\n' "$new" | lockd_crontab - 2>/dev/null; then
+        log "update-check crontab installed (Monday + Thursday 09:00 local)."
+    else
+        warn "update-check crontab install failed (non-fatal)."
+    fi
+}
+install_lockd_cron
+
 # ── *.age mime type ─────────────────────────────────────────
 MIME_DIR="$CURRENT_HOME/.local/share/mime/packages"
 APP_DIR="$CURRENT_HOME/.local/share/applications"
@@ -219,3 +276,4 @@ log "lockd ready: terminal 'lockd', right-click in Thunar, menu entry, Ctrl+Alt+
 log "  originals are wiped after byte-verification (announced rule; --keep opts out)."
 log "  your key is born on your first run - the passphrase is yours alone."
 log "  lockd v1.2: legacy-key replacement, managed age checks, encrypted one-off receipt backup."
+log "  weekly age-update checks: Monday + Thursday 09:00 local (marker block in crontab)."

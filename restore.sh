@@ -96,18 +96,20 @@ cat << "EOF"
 EOF
 
 # Fresh logs. Only touch them when we are actually going to run.
-rm -f "$ERROR_FILE"
-: > "$LOG_FILE"
-: > "$ERROR_FILE"
+if [[ "$DRY_RUN" != true ]]; then
+    rm -f "$ERROR_FILE"
+    : > "$LOG_FILE"
+    : > "$ERROR_FILE"
 
-# Hand the kit's state files back to the target user. A subsequent per-user
-# run WITHOUT sudo appends to these logs and creates backups under backups/;
-# if a root restore leaves them root-owned, that run floods with "Permission
-# denied" on every log line and every backup (the 8440's first re-test).
-if [[ -n "$CURRENT_USER" && "$CURRENT_USER" != "root" ]]; then
-    chown "$CURRENT_USER" "$LOG_FILE" "$ERROR_FILE" 2>/dev/null || true
-    mkdir -p "$BACKUP_BASE" 2>/dev/null || true
-    chown "$CURRENT_USER" "$BACKUP_BASE" 2>/dev/null || true
+    # Hand the kit's state files back to the target user. A subsequent per-user
+    # run WITHOUT sudo appends to these logs and creates backups under backups/;
+    # if a root restore leaves them root-owned, that run floods with "Permission
+    # denied" on every log line and every backup (the 8440's first re-test).
+    if [[ -n "$CURRENT_USER" && "$CURRENT_USER" != "root" ]]; then
+        chown "$CURRENT_USER" "$LOG_FILE" "$ERROR_FILE" 2>/dev/null || true
+        mkdir -p "$BACKUP_BASE" 2>/dev/null || true
+        chown "$CURRENT_USER" "$BACKUP_BASE" 2>/dev/null || true
+    fi
 fi
 
 log "Starting DORiS system restoration..."
