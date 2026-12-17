@@ -15,7 +15,7 @@ source "$DORIS_DIR/lib.sh"
 
 header "LOCKD - one-word encryption (age underneath)"
 
-announce "THE LOCK" "lockd gets wired in: right-click encrypt, double-click unlock, Ctrl+Alt+E. The script proves itself before any wiring (its own selftest, hard stop on fail), and the key is never born here - it happens on your first run, so the passphrase is yours alone."
+announce "THE LOCK" "lockd gets wired in: right-click encrypt, double-click unlock, Ctrl+Alt+E. The script proves itself before any wiring (its own selftest, hard stop on fail), and the key is never born here - it happens on your first run, so the passphrase is yours alone. Legacy-key warnings show the way to a new post-quantum key; one-off passphrases get an encrypted Desktop backup."
 LOCKD_BIN="$CURRENT_HOME/bin/lockd"
 
 if [[ ! -x "$LOCKD_BIN" ]]; then
@@ -218,3 +218,4 @@ chown -R "$CURRENT_USER":"$CURRENT_USER" \
 log "lockd ready: terminal 'lockd', right-click in Thunar, menu entry, Ctrl+Alt+E."
 log "  originals are wiped after byte-verification (announced rule; --keep opts out)."
 log "  your key is born on your first run - the passphrase is yours alone."
+log "  lockd v1.2: legacy-key replacement, managed age checks, encrypted one-off receipt backup."

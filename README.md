@@ -113,7 +113,7 @@ Env vars: `DORIS_ASK=1`, `DORIS_EXTRAS=1`, `DNS_SERVER=…`.
 |------|------|
 | 10-config | `config/` → `~/.config`, `bin/` → `~/bin`, `home/` → `~/` (dotfiles + **films.txt**), Thunar scripts, `Pictures/`; `$USER`/`$HOSTNAME` tokens baked in; the timezone is *not* baked — `.bashrc` reads the box's own `/etc/timezone` (or `localtime`) at shell start, so any coast works |
 | 12-welcome | generates the first-login welcome from the kit (keybinds, aliases, timers, admin apps, credential nags, dad joke) |
-| 13-lockd | wires **lockd** — one-word encryption (age underneath): Thunar right-click family, `*.age` double-click unlock, Apps-menu launcher, **Ctrl+Alt+E** quick-lock. Originals wiped after byte-verification (`--keep` opts out); your key is born on your first run, backed-up at ~/Desktop|
+| 13-lockd | wires **lockd** (v1.2) — one-word encryption (age underneath): Thunar right-click family, `*.age` double-click unlock, Apps-menu launcher, **Ctrl+Alt+E** quick-lock. Originals wiped after byte-verification (`--keep` opts out); your key is born on your first run, backed-up at ~/Desktop. Legacy keys get a calm path to a new post-quantum key (`--replace-legacy-key`, `--reencrypt`), and one-off passphrases get an encrypted Desktop receipt backup |
 
 
 ## Applying updates
@@ -201,7 +201,14 @@ on a fresh install before you've touched anything. Also, I have included a cront
 
 ## lockd
 
- One-word and very handy file/directory encryption, right-click to keybind. On by default: it's a *function*, not a taste. Standalone repo: [rabmach/lockd](https://github.com/rabmach/lockd) (DORiS embeds a snapshot; the repo is upstream-of-record).
+ One-word and very handy file/directory encryption, right-click to keybind. On by default: it's a *function*, not a taste. Standalone repo: [rabmach/lockd](https://github.com/rabmach/lockd) (DORiS embeds a snapshot of lockd v1.2; the repo is upstream-of-record).
+
+Vendored lockd v1.2 adds:
+
+- **Managed upstream age with safe fallback**: `lockd --check-age` reports managed/system/effective/latest versions; `lockd --update-age` fetches the platform release, verifies GitHub's SHA-256 digest, sanity-checks the binaries, then switches atomically and keeps the previous two versions. Never uses sudo and never touches `/usr/bin/age`; logs rotate under `~/.local/state/lockd/`.
+- **Legacy-key path forward**: the notice says nothing is wrong and existing files still work, then names `lockd --replace-legacy-key` (auto-updates age if needed, creates a new post-quantum key, keeps the old encrypted key archived as a decrypt-only fallback) and `lockd --reencrypt file.age` (decrypt with current/archived keys, verify with the new key alone, atomically replace; failures leave originals untouched).
+- **Encrypted Desktop backup of one-off passphrases**: `lockd --pass` shows and files the generated passphrase, and when your lockd key exists writes a dated `lockd-oneoff-*.age` receipt backup on the Desktop encrypted to your key's public key. No key/Desktop yet: the one-off still succeeds with a clear skip message.
+- **Calm failure handling**: failed checks and failed updates log, print, and notify with reason, proposed remedy, and active-age reassurance; missing tools like `curl` say to install them; successful **Update now** confirms once.
 
 
 ## Rebuilding the kit from a live box
