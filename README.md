@@ -68,7 +68,7 @@ resolve `$HOME` in config files at runtime, so the kit ships no hardcoded userna
 | half | script | when | does what |
 |------|--------|------|-----------|
 | **system** | `sudo ./restore.sh` | once per machine | repos, packages, system-wide icons+themes, firewall, DNS strategy, logs, timers |
-| **per-user** | `sudo ./user-setup.sh` | once per user | dotfiles, `~/bin`, films.txt, wallpapers, first-login welcome |
+| **per-user** | `./user-setup.sh` | once per user | dotfiles, `~/bin`, films.txt, wallpapers, first-login welcome |
 
 Run the system half once, then the per-user half for every user who logs
 in on that machine. Both are idempotent and back up before they touch a
