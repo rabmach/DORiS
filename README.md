@@ -157,7 +157,11 @@ The rest, regardless of posture:
   loopback, ICMP, DHCP, NTP, DNS (family-agnostic), mDNS, and all TCP
   (FTPS/FTP passive data channels need an arbitrary port revealed inside
   TLS). `nf_conntrack_ftp` covers FTP active mode. Inbound stays
-  default-deny.
+  default-deny. Outbound UDP is default-deny too, which catches VPNs:
+  WireGuard (to a server on the default UDP 51820) stays silent, and
+  Tailscale direct connections (it sends from UDP source port 41641) fall
+  back to a slow DERP relay over TCP 443 — uncomment the matching line in
+  `/etc/nftables.conf` and run `sudo systemctl restart nftables`.
 * **AppArmor**: reverted back to stock Debian default, the security
   posture hangs on nftables + DNS + sysctls + debsecan.
 * **journald** capped (64M/16M rotate, 1 month retention), **debsecan**
