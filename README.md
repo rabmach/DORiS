@@ -159,8 +159,9 @@ The rest, regardless of posture:
   TLS). `nf_conntrack_ftp` covers FTP active mode. Inbound stays
   default-deny. Outbound UDP is default-deny too, which catches VPNs:
   WireGuard (to a server on the default UDP 51820) stays silent, and
-  Tailscale direct connections (it sends from UDP source port 41641) fall
-  back to a slow DERP relay over TCP 443 — uncomment the matching line in
+  Tailscale direct connections (it sends from UDP source port 41641 by
+  default; if you set `--port`, match that instead) fall back to a slow
+  DERP relay over TCP 443 — uncomment the matching line in
   `/etc/nftables.conf` and run `sudo systemctl restart nftables`.
 * **AppArmor**: reverted back to stock Debian default, the security
   posture hangs on nftables + DNS + sysctls + debsecan.
@@ -228,8 +229,9 @@ cd ~/DORiS && tools/capture.sh && tools/scrub.sh
 `capture.sh` re-vendors `~/.config`, `~/bin`, `~/.local`, `~/Pictures`,
 `~/home` dotfiles and the `/etc` hardening files. `scrub.sh` walks the
 result and strips usernames and runtime junk - and stops you cold if a
-real key (weather, pianobar, nextdns) is still in there. Review the diff
-before committing.
+real key (weather, pianobar, nextdns) is still in there. A catch-all
+advisory scan also warns about private keys or token=/api_key=/secret=
+assignments anywhere else in the kit. Review the diff before committing.
 
 ## Try it in a VM
 

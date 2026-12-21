@@ -8,6 +8,8 @@
 # * replaces /home/<username> with /home/$USER in config files
 # * gates known secrets (weather OWM key, pianobar creds, nextdns ids): a
 #   real one stops the scrub - you remove it, rotate it, scrub again
+# * catch-all advisory scan warns (doesn't stop) on private-key markers and
+#   token=/api_key=/secret= assignments anywhere else in the kit
 # * drops runtime-only dirs/files (cache, logs, ctl sockets, *.gpg leftovers)
 # * refuses to run while a working tree matches a git repo (protects remotes)
 #
@@ -93,12 +95,31 @@ while IFS= read -r hit; do
     leak "nextdns configuration id: $hit"
 done < <(grep -rInE 'nextdns\.io/[A-Za-z0-9]{3,}' config home bin local Pictures 2>/dev/null)
 
+# catch-all: heuristic scan for shapes we didn't enumerate above. Advisory
+# only - review each hit by hand; new secrets can land anywhere in the kit.
+WARNINGS=0
+advisory() {
+    echo "?? CHECK: $*"
+    WARNINGS=$((WARNINGS + 1))
+}
+while IFS= read -r hit; do
+    advisory "possible private key: $hit"
+done < <(grep -rInE --exclude-dir=.git --exclude-dir=backups --exclude='*.log' --exclude='*.bak-*' --exclude='scrub.sh' 'BEGIN [A-Z0-9 ]*PRIVATE KEY' . 2>/dev/null || true)
+while IFS= read -r hit; do
+    advisory "possible token/credential assignment: $hit"
+done < <(grep -rInE --exclude-dir=.git --exclude-dir=backups --exclude='*.log' --exclude='*.bak-*' --exclude='scrub.sh' '(^|[^[:alnum:]_])(token|api[_-]?key|secret)[[:space:]]*=' . 2>/dev/null || true)
+
 if [[ "$LEAKS" -gt 0 ]]; then
     echo "!! $LEAKS real credential(s) found - secrets are never auto-cleaned."
     echo "   Remove them by hand, rotate what they unlock, then scrub again."
     exit 1
 fi
 echo "  ok: no real credentials found (weather, pianobar, nextdns)."
+if [[ "$WARNINGS" -gt 0 ]]; then
+    echo "?? $WARNINGS catch-all hit(s) above - review by hand (advisory, not blocking)."
+else
+    echo "  ok: catch-all credential scan found nothing."
+fi
 
 # ---- 3. runtime junk -----------------------------------------
 find config bin home local Pictures -type d \( \

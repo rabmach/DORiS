@@ -603,3 +603,48 @@ left under the caller's chosen directory.
 **Proof:** as lola with a fresh `UID`-scoped cache file, both scripts
 read the cache and rendered clean weather/forecast output without
 touching machiner's `/tmp/*-4954677.json`.
+
+### BUG-021 — `setup-printer -i` / `-q` with no argument hung forever (2026-12-21, community tester)
+
+**Symptom:** `setup-printer -i` (or `-q`) with nothing after it hung
+instead of erroring. No message, no exit — the kind of hang that makes a
+user reach for Ctrl+C and blame the script or the printer.
+
+**Root cause:** `-i) EXPLICIT_IP="$2"; shift 2 ;;` ran `shift 2` with only
+one argument left. `shift 2` fails and does not shift anything, the loop
+re-reads `-i`, and repeats forever. `-q` had the same shape.
+
+**Fix:** validate the value before consuming it:
+`[[ -n "${2:-}" ]] || { echo "setup-printer: -i needs an IP" >&2; exit 1; }`
+(and the matching message for `-q`) before assigning and `shift 2`.
+
+**Proof:** stubbed test with `timeout 5`: `-i` and `-q` each print their
+error and exit 1 immediately; `bash -n` clean; kit selftest 0/0.
+
+**Lesson:** a `shift N` that fails is a no-op, so a `while [[ $# -gt 0 ]]`
+parser keeps seeing the same option. Validate the argument count before
+shifting.
+
+### BUG-022 — `setup-printer` matched the wrong queue by IP prefix (2026-12-21, community tester)
+
+**Symptom:** with a printer on `192.168.1.110` already installed, running
+`setup-printer -i 192.168.1.11` reported "printer already installed" and
+quit — for a printer that was not installed at all.
+
+**Root cause:** the idempotency check was `lpstat -v | grep "$IP"`. The
+plain substring grep cannot tell `//192.168.1.11:` from
+`//192.168.1.110:`, so `.11` matched `.110`'s URI.
+
+**Fix:** match the IP inside the device URI with a fixed-string flag:
+`lpstat -v | grep -F "//$IP:" | head -1`. Same pass: auto-discovery now
+prints `using discovered printer '<name>' at <ip> (if that's the wrong
+one, pass -i <ip>)` instead of silently picking the first printer it sees,
+saving a test page on the printer down the hall.
+
+**Proof:** stub `lpstat -v` with an existing `.110` queue: `.11` proceeds
+to `lpadmin`; an exact `.11:` queue still short-circuits as already
+installed without calling `lpadmin`; multi-printer discovery output names
+the chosen host and IP plus the `-i` hint.
+
+**Lesson:** IP addresses are not substrings — anchor the match to its URI
+delimiters (`//<ip>:`) before deciding a device already exists.

@@ -29,6 +29,8 @@
 | D19 | Per-browser markers | one marker hides a half-set-up browser |
 | D20 | Split: DORiS (agnostic) + DORiSP53s (profile) | machine specifics are overlays, not core |
 | D21 | Remove browser setup and configs from DORiS | users configure their own browsers |
+| D22 | VPN UDP stays opt-in in nftables | default-deny stays; commented WireGuard/Tailscale lines make the trade-off visible |
+| D23 | scrub catch-all is zero-dep and advisory | warn on unforeseen secret shapes without adding a dependency or false-positive wall |
 
 ---
 
@@ -512,3 +514,54 @@ debsecan, which stay. Removed: `hardening/apparmor/`, `hardening/auditd/`,
 `apparmor-review-reminder.*` units, `bin/apparmor-review`, the auditd and
 apparmor packages from `core.list`, and all tasks/docs references.
 Less is more; bug surface smaller; new-user restore one nag quieter.
+
+### D22 — VPN UDP stays opt-in in nftables (2026-12-21)
+
+**Decision:** Keep outbound UDP default-deny. Ship two commented-out rules
+in the `output` chain — `#udp dport 51820 accept` for WireGuard clients and
+`#udp sport 41641 accept` for Tailscale direct connections — with README
+instructions to uncomment, adjust if needed, and restart nftables.
+
+**Why:** A community tester pointed out the silent failure: WireGuard's
+handshake to its server's ListenPort (default UDP 51820) is dropped, so it
+just sits there with no error; Tailscale can't open direct UDP paths and
+falls back to DERP over TCP 443 — it works, just slowly and via a relay.
+Leaving the default closed is still right for a default-deny desktop, but
+hiding the trade-off costs users a bad night. Commented lines keep the
+secure default while making the opt-in obvious right where the rules live.
+
+**Alternatives considered:** Open all outbound UDP by default (rejected —
+loses the default-deny posture); open 51820/41641 by default (rejected —
+most users don't need them); document it only in the README (helpful, but
+the rule belongs next to the chain it edits).
+
+**Compromise / cost:** Users must edit `/etc/nftables.conf` and run
+`sudo systemctl restart nftables` (existing boxes need a re-run of task 05
+or the same manual edit). WireGuard servers on this box also need the rule
+in `input` plus a port forward. Tailscale's source-port rule assumes its
+default port: `--port=<n>` needs the number changed, and `--port=0` picks a
+random port, so pin it or allow all outbound UDP instead. Replies still
+return through `ct state established,related`.
+
+### D23 — scrub catch-all is zero-dep and advisory (2026-12-21)
+
+**Decision:** Add a catch-all heuristic scan to `tools/scrub.sh` for private
+key markers and `token=`/`api_key=`/`secret=` assignments anywhere in the
+kit. It prints `?? CHECK:` warnings and continues; the known-secret gates
+(weather, pianobar, nextdns) still stop the scrub.
+
+**Why:** The explicit gates only cover three spots we already knew about.
+Anything new — an SSH key, a token in a script — would sail straight past.
+Warnings instead of a hard failure keep heuristic false positives from
+blocking a scrub, and plain `grep` keeps the kit zero-dep.
+
+**Alternatives considered:** `gitleaks dir .` (external dependency,
+installation and update burden); no catch-all (unseen secrets ship); block
+on every hit (a plausible-looking `token=` in docs or code would halt
+scrubs).
+
+**Compromise / cost:** Advisory only — it can miss obfuscated or binary
+secrets, and a human still has to eyeball each hit. It excludes `.git/`,
+`backups/`, `*.log`, `*.bak-*`, and `scrub.sh` itself so old backups and the
+scan's own patterns don't self-trip. Existing boxes get it after `git pull`
+plus a fresh capture/scrub.
