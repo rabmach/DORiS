@@ -565,3 +565,43 @@ secrets, and a human still has to eyeball each hit. It excludes `.git/`,
 `backups/`, `*.log`, `*.bak-*`, and `scrub.sh` itself so old backups and the
 scan's own patterns don't self-trip. Existing boxes get it after `git pull`
 plus a fresh capture/scrub.
+
+### D24 — Live disc is an isolated optional subtree (2026-12-23)
+
+**Decision:** Build the live disc from `live/` in this repo, using Debian `live-build` targeting trixie amd64 with an `iso-hybrid` image and BIOS syslinux + UEFI GRUB. The normal `restore.sh` / `user-setup.sh` flow stays the primary product; the live builder is an optional artifact that shares the kit's package list, assets, and hardening files.
+
+**Why:** One repo/version avoids drift between the restoration kit and the demo. The live disc exists to let someone boot the real DORiS desktop without installing Debian first; it must not become a second distribution or an installer.
+
+**Alternatives considered:** A separate live-distro repo (rejected: drift and sync burden); a netinst remaster (rejected: installer image, wrong scope); requiring an installed DORiS first (rejected: defeats the try-it purpose).
+
+**Compromise / cost:** Builds need network/apt and live-build host dependencies; the resulting ISO is large (~1.8G) and intentionally ephemeral.
+
+### D25 — Live boot identity and non-installer menu (2026-12-23)
+
+**Decision:** Boot menu has one custom `Boot DORiS Live` entry, the exact welcome blurb, 10-second auto-boot, and no installer/memtest/failsafe choices. Auto-login as `doris` on tty1, hostname `DORiS`, passwordless sudo, and DORiS `~/.profile` starts X on tty1. live-config's own xinit hook is disabled with `nox11autologin` so DORiS owns the desktop startup path.
+
+**Why:** The try-it experience should land in the actual DORiS desktop with the same identity conventions as the kit, and must never look installable. Two competing startx paths would race or hang at a shell.
+
+**Alternatives considered:** live-config's generic xinit autostart (rejected: duplicates/overrides DORiS profile); allowing installer entries (rejected: violates non-installer scope); root auto-login (rejected: wrong identity).
+
+**Compromise / cost:** `doris` has no password and passwordless sudo by design; this is a disposable live session, not a hardened multiuser install.
+
+### D26 — Live hardening is machine-independent only (2026-12-23)
+
+**Decision:** Apply the safe, machine-independent parts of DORiS hardening/tweaks in the live image: default-deny nftables rules, journald caps, DORiS sysctl drop-ins, loginfetch/getty banner, Ctrl+Alt+Backspace, CPU governor service, debsecan cron file, notification autostart, and live welcome wiring. Do not bake host DNS/router pinning, host-specific NetworkManager profiles, or package purges that would break live networking.
+
+**Why:** The live box should carry the DORiS security posture where it is portable, while NetworkManager handles the unknown network it boots onto. Machine-specific posture belongs to the installed restore's task 01/05.
+
+**Alternatives considered:** Run restore task 05 verbatim in chroot (rejected: purges networking/DNS tools and assumes host state); skip hardening entirely (rejected: wrong posture and untruthful welcome); hardcode router DNS (rejected: breaks on other networks).
+
+**Compromise / cost:** Live docs/welcome must not claim installed-system DNS posture or scheduled scans that are not proven; ticket 05 proof checks active hardening and networking at runtime.
+
+### D27 — Live proof drives the booted guest at runtime (2026-12-23)
+
+**Decision:** The QEMU proof OCRs boot screen/desktop and additionally switches to tty2, types a contract-defined command, and asserts runtime identity, passwordless sudo, active nftables/sysctl/journald/loginfetch/notification, and networking from the booted image. Squashfs inspection remains as a payload guard, not a substitute for runtime behavior.
+
+**Why:** Static file presence can pass while login, sudo, firewall, or networking are broken; the proof must fail loudly on runtime regressions and carry negative controls for wrong identity/sudo/hardening.
+
+**Alternatives considered:** Screenshot-only proof (rejected: does not prove identity/sudo/hardening); adding a test-only guest hook/service (rejected: changes the product to test it); keybind injection into Openbox (rejected: flaky in practice; tty2 auto-login shell is deterministic).
+
+**Compromise / cost:** Capture timing is fixed by the proof contract; the proof takes longer (~3 minutes for BIOS+UEFI) and depends on QEMU key injection/OCR.

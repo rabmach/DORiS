@@ -1,0 +1,10 @@
+#!/bin/sh
+# 2026 machiner opencode
+# DORiS iso-hybrid boots directly from isolinux.cfg; remove unused generated
+# menu/utilities definitions and the HDT module before the ISO is packed.
+# live-build runs binary hooks with the working directory at binary/.
+set -eu
+for f in isolinux/menu.cfg isolinux/utilities.cfg isolinux/hdt.c32; do
+    rm -f "$f"
+done
+exit 0

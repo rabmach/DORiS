@@ -52,18 +52,25 @@ done < <(find "$DORIS_SYSTEM_DIR" "$DORIS_USER_DIR" -name '*.sh' -print0 2>/dev/
 VER="$(git -C "$DORIS_DIR" describe --tags 2>/dev/null || echo "unversioned copy")"
 
 # --- DNS mode: chapter 04 means something different each way ---
-MODE="$(state_get mode)"
-case "$MODE" in
-    router) MODE_LINE="machine knows the router (DNS mode: router)" ;;
-    direct) MODE_LINE="on the open road (DNS mode: direct, encrypted)" ;;
-    *)      MODE_LINE="DNS mode: unknown" ;;
-esac
+LIVE="${DORIS_LIVE:-false}"
+if [[ "$LIVE" == "true" ]]; then
+    DOC_HOST="${DORIS_LIVE_HOSTNAME:-DORiS}"
+    MODE_LINE="live try-it session (RAM-only)"
+else
+    DOC_HOST="$(hostname)"
+    MODE="$(state_get mode)"
+    case "$MODE" in
+        router) MODE_LINE="machine knows the router (DNS mode: router)" ;;
+        direct) MODE_LINE="on the open road (DNS mode: direct, encrypted)" ;;
+        *)      MODE_LINE="DNS mode: unknown" ;;
+    esac
+fi
 
 # --- title page + preface (machiner's philosophy, spoken at the reader) ---
 {
     echo "# what it is"
     echo ""
-    echo "*for ${CURRENT_USER} at $(hostname) - $(date '+%b %-d %Y') · ${MODE_LINE} · DORiS ${VER}*"
+    echo "*for ${CURRENT_USER} at ${DOC_HOST} - $(date '+%b %-d %Y') · ${MODE_LINE} · DORiS ${VER}*"
     cat <<'PREFACE'
 
 ## whaddup, new-guy

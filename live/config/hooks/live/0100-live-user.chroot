@@ -1,0 +1,21 @@
+#!/bin/sh
+# 2026 machiner opencode
+# DORiS live identity: create the live user 'doris' with the expected groups,
+# passwordless sudo, and ownership of the DORiS desktop assets copied in by
+# the build overlay.
+set -eu
+for g in sudo audio cdrom dip floppy video plugdev netdev scanner bluetooth; do
+    getent group "$g" >/dev/null 2>&1 || groupadd "$g"
+done
+if ! id doris >/dev/null 2>&1; then
+    useradd -M -d /home/doris -s /bin/bash \
+        -G sudo,audio,cdrom,dip,floppy,video,plugdev,netdev,scanner,bluetooth doris
+fi
+mkdir -p /etc/sudoers.d
+printf 'doris ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/doris
+chmod 440 /etc/sudoers.d/doris
+mkdir -p /home/doris
+chown -R doris:doris /home/doris
+chmod +x /home/doris/.xinitrc /home/doris/.config/openbox/autostart 2>/dev/null || true
+systemctl set-default multi-user.target 2>/dev/null || true
+exit 0

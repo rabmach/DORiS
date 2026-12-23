@@ -8,6 +8,18 @@ DORiS is a desktop restoration/installation system for **any amd64 machine** run
 *DORiS desktop — Openbox, keyboard-driven, tuned. Gruvbox-dark shown, nord is in there, too, gnome apps cooperate; it's all good. In fact, hit c'tarl+shift+t one time.*
 
 
+## Try it without installing: the optional live disc
+
+DORiS also has an optional ephemeral **live try-it disc** built from the same kit: boot it on amd64 hardware or in QEMU, land in the real DORiS Openbox desktop as `doris` (auto-login, passwordless sudo), look around, and reboot — nothing persists. It is **not** an installer and never replaces `restore.sh` / `user-setup.sh` as the way to build a permanent DORiS machine.
+
+```sh
+sudo ./live/build.sh --clean     # needs network/apt; output: live/output/doris-live-trixie-YYYYMMDD.iso
+# boot the ISO in QEMU/BIOS+UEFI, or write it to a USB stick:
+#   sudo dd if=live/output/doris-live-trixie-YYYYMMDD.iso of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+The live disc carries the full core package set and DORiS desktop, machine-independent hardening/tweaks (default-deny nftables, journald caps, DORiS sysctls, loginfetch, notification autostart), first-login welcome, and `~/what-it-is.md`. Build/proof details, prerequisites, and limits are in [`live/README.md`](live/README.md). When the `live/` subtree is present, `tools/selftest.sh` runs the live static checks too; a restore-only checkout stays green without them.
+
 [**Get there from here.**](docs/01-the-path.md)
 
 Install Debian with the net-installer, probably easiest to use advanced, expert install (text). Enable a root account (give root a password) and when it's time to install software, uncheck everything but standard system tools - DORiS is a custom box; built, like you want.

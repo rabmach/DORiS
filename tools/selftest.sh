@@ -237,6 +237,21 @@ else
     hard "tools/runtime-selftest.sh missing or not executable"
 fi
 
+# ── 13. optional live-disc static checks ─────────────────────
+if [[ -d live ]]; then
+    if [[ -f live/tests/static.sh ]]; then
+        if bash live/tests/static.sh >/dev/null 2>&1; then
+            say "  ok: live static checks"
+        else
+            hard "live static checks failed (run live/tests/static.sh)"
+        fi
+    else
+        hard "live/ present but live/tests/static.sh missing"
+    fi
+else
+    say "  ok: live subtree absent (restore-only checkout)"
+fi
+
 # ── summary ──────────────────────────────────────────────────
 say ""
 say "  hard: $HARD   warn: $WARN"

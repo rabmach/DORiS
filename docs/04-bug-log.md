@@ -648,3 +648,43 @@ the chosen host and IP plus the `-i` hint.
 
 **Lesson:** IP addresses are not substrings — anchor the match to its URI
 delimiters (`//<ip>:`) before deciding a device already exists.
+
+### BUG-023 — live-config xinit hook raced DORiS `.profile` startx (2026-12-23, ticket 04)
+
+**Symptom:** With the full live desktop package set, X could be started by live-config's `/etc/profile.d` xinit loop before DORiS `~/.profile` got its turn, leaving two competing startx paths.
+
+**Root cause:** `xinit` is in the DORiS core package list; live-config's `0140-xinit` component generates its own tty1 startx loop when xinit is installed, even though DORiS already starts X from `~/.profile`.
+
+**Fix:** Add `nox11autologin` to `--bootappend-live` so live-config skips its xinit hook and DORiS `~/.profile` owns tty1 startx; keep `autologin` for tty login.
+
+**Proof:** Final QEMU BIOS+UEFI proof lands in the Openbox desktop with welcome; `.profile` contains the tty1 startx path; static gate asserts `nox11autologin`.
+
+### BUG-024 — external HTTPS apt repos failed before ca-certificates was installed (2026-12-23, ticket 04)
+
+**Symptom:** live-build's chroot_archives stage failed TLS verification for Mozilla/Helium/Sublime repos with `certificate verify failed` before package installation.
+
+**Root cause:** The minimal debootstrap root has no CA trust bundle yet; external HTTPS sources are configured before package lists install, and copying a host bundle alone did not make apt's GnuTLS path trust it.
+
+**Fix:** After `lb bootstrap` and before `lb chroot`, install `ca-certificates` inside the chroot from Debian http; keep `ca-certificates` in the live extras list.
+
+**Proof:** Clean build fetches all three external repo indexes and installs `firefox`, `helium-bin`, `sublime-text`; ISO proof passes.
+
+### BUG-025 — proof-check false-positived on icon/emacsen paths (2026-12-23, ticket 04)
+
+**Symptom:** Full core image proof failed with `squashfs payload contains installer/memtest paths` even though no installer existed.
+
+**Root cause:** The broad regex matched Papirus's `debian-installer-launcher.svg` icon and `emacsen-common/packages/install/*` scripts.
+
+**Fix:** Narrow the squashfs path check to actual installer/memtest artifacts (`install/vmlinuz`, `install/initrd`, memtest binaries) and keep the dpkg package-status check for `debian-installer`/memtest packages; keep synthetic negative fixtures.
+
+**Proof:** `proof-selftest.py` rejects synthetic installer/memtest/persistence fixtures; full ISO proof passes.
+
+### BUG-026 — live overlay baked developer Geany session paths (2026-12-23, ticket 10 review)
+
+**Symptom:** `config/geany/session.conf` was copied into the live user's home with `/home/$USER/...` tokenized to `/home/doris/...`, leaving dead developer project paths (`madcarters`, `browsah`, `.opencode/node_modules`) baked into the image.
+
+**Root cause:** Tokenization renamed the home prefix but did not distinguish developer session state from portable config.
+
+**Fix:** Exclude `config/geany/session.conf` from the live overlay; add build-selftest/proof-check guards rejecting developer session markers.
+
+**Proof:** `build-selftest.sh` fails if the session file/markers appear; final ISO proof rejects `home/doris/.config/geany/session.conf`.

@@ -37,30 +37,38 @@ echo "  ----------------------------------------------------------"
 
 # ── security ─────────────────────────────────────────────────
 echo
-echo "  SECURITY - this system is set up and watching its own back:"
-MODE="$(cat /etc/doris/mode 2>/dev/null || echo unknown)"
-case "$MODE" in
-    direct)
-        echo "   * nftables firewall: default-DENY in and out (see /etc/nftables.conf)"
-        echo "   * DNS:  rides DHCP on this untrusted link (plaintext) -"
-        echo "           browser-level encrypted DNS (DoH) is the fix for the road."
-        ;;
-    router)
-        DNS="$(cat /etc/doris/router-ip 2>/dev/null || echo 192.168.1.1)"
-        echo "   * nftables firewall: default-DENY in and out (see /etc/nftables.conf)"
-        echo "   * DNS:  pinned to your trusted router ($DNS)."
-        ;;
-    *) echo "   * nftables firewall: default-DENY in and out (see /etc/nftables.conf)" ;;
-esac
-echo "   * journald capped, debsecan weekly CVE scan."
+LIVE="${DORIS_LIVE:-false}"
+if [[ "$LIVE" == "true" ]]; then
+    echo "  LIVE TRY-IT SESSION - RAM-only, nothing here persists after reboot:"
+    echo "   * This is the DORiS demo disc, not an installed machine."
+    echo "   * NetworkManager handles networking at boot; no machine-specific DNS posture is baked in."
+    echo "   * Live hardening: default-deny nftables, journald caps, DORiS sysctls, loginfetch."
+else
+    echo "  SECURITY - this system is set up and watching its own back:"
+    MODE="$(cat /etc/doris/mode 2>/dev/null || echo unknown)"
+    case "$MODE" in
+        direct)
+            echo "   * nftables firewall: default-DENY in and out (see /etc/nftables.conf)"
+            echo "   * DNS:  rides DHCP on this untrusted link (plaintext) -"
+            echo "           browser-level encrypted DNS (DoH) is the fix for the road."
+            ;;
+        router)
+            DNS="$(cat /etc/doris/router-ip 2>/dev/null || echo 192.168.1.1)"
+            echo "   * nftables firewall: default-DENY in and out (see /etc/nftables.conf)"
+            echo "   * DNS:  pinned to your trusted router ($DNS)."
+            ;;
+        *) echo "   * nftables firewall: default-DENY in and out (see /etc/nftables.conf)" ;;
+    esac
+    echo "   * journald capped, debsecan weekly CVE scan."
 
-echo
-echo "  TIMERS / SCHEDULED JOBS:"
-for t in "$HARDEN"/systemd/*.timer; do
-    [[ -f "$t" ]] || continue
-    echo "   * systemd user timer: $(basename "$t" .timer)"
-done
-[[ -f "$HARDEN/cron.d/debsecan" ]] && echo "   * cron: debsecan (weekly security audit)"
+    echo
+    echo "  TIMERS / SCHEDULED JOBS:"
+    for t in "$HARDEN"/systemd/*.timer; do
+        [[ -f "$t" ]] || continue
+        echo "   * systemd user timer: $(basename "$t" .timer)"
+    done
+    [[ -f "$HARDEN/cron.d/debsecan" ]] && echo "   * cron: debsecan (weekly security audit)"
+fi
 
 echo
 echo "  TO DO ONCE (credentials - be verbose, be kind):"
@@ -77,7 +85,11 @@ echo
 echo "  YOUR DOC - sitting in your home directory, called what-it-is:"
 echo "   * ~/what-it-is.md - what this box is, why the things, how they tie"
 echo "     in. Written plain. Read it whenever; it isn't going anywhere."
-echo "   * it's refreshed every time a restore runs - it stays where it's at."
+if [[ "$LIVE" == "true" ]]; then
+    echo "   * it's generated from the kit for this live session."
+else
+    echo "   * it's refreshed every time a restore runs - it stays where it's at."
+fi
 
 # ── keybinds ─────────────────────────────────────────────────
 echo

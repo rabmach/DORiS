@@ -1,0 +1,10 @@
+# DORiS live extras. live-boot, live-config, live-config-systemd and
+# systemd-sysv come from live-build's generated default live.list.chroot
+# (it is build output, not committed input).
+live-tools
+user-setup
+sudo
+bash
+dbus
+locales
+ca-certificates

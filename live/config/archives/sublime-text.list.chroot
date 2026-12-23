@@ -1,0 +1,1 @@
+deb [signed-by=/etc/apt/trusted.gpg.d/sublime-text.key.chroot.asc] https://download.sublimetext.com/ apt/stable/

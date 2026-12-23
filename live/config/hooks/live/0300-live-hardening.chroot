@@ -1,0 +1,28 @@
+#!/bin/sh
+# 2026 machiner opencode
+# Apply the machine-independent DORiS hardening/tweaks inside the live image.
+set -eu
+systemctl set-default multi-user.target 2>/dev/null || true
+systemctl enable nftables.service cpufreq-governor.service 2>/dev/null || true
+systemctl daemon-reload 2>/dev/null || true
+
+# Notification daemon autostart for the Openbox session.
+if [ -f /usr/share/applications/notification-daemon.desktop ]; then
+    mkdir -p /etc/xdg/autostart
+    cp /usr/share/applications/notification-daemon.desktop \
+       /etc/xdg/autostart/notification-daemon.desktop
+    chmod 755 /etc/xdg/autostart/notification-daemon.desktop
+fi
+
+# Ctrl+Alt+Backspace kills X.
+KEY=/etc/default/keyboard
+mkdir -p /etc/default
+if [ -f "$KEY" ] && grep -q '^XKBOPTIONS=' "$KEY"; then
+    sed -i 's/^XKBOPTIONS="/XKBOPTIONS="terminate:ctrl_alt_bksp,/' "$KEY"
+else
+    printf 'XKBOPTIONS="terminate:ctrl_alt_bksp"\n' >> "$KEY"
+fi
+
+chmod 755 /usr/bin/loginfetch 2>/dev/null || true
+chmod 644 /etc/nftables.conf /etc/cron.d/debsecan /etc/systemd/journald.conf 2>/dev/null || true
+exit 0
