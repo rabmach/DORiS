@@ -13,7 +13,8 @@ mkfixture() {
     mkdir -p "$dest/config"
     cp -a "$LIVE_DIR/build.sh" "$LIVE_DIR/.gitignore" "$dest/"
     cp -a "$LIVE_DIR/config/bootloaders" "$LIVE_DIR/config/hooks" \
-          "$LIVE_DIR/config/package-lists" "$LIVE_DIR/config/archives" "$dest/config/"
+          "$LIVE_DIR/config/package-lists" "$LIVE_DIR/config/archives" \
+          "$LIVE_DIR/config/network" "$dest/config/"
     cp -a "$LIVE_DIR/tests" "$dest/"
     mkdir -p "$dest/../home" "$dest/../config/openbox" \
              "$dest/../config/lxpanel/default/panels" "$dest/../bin" \
@@ -23,7 +24,7 @@ mkfixture() {
              "$dest/../hardening/nftables" "$dest/../hardening/modules-load.d" \
              "$dest/../hardening/sysctl.d" "$dest/../hardening/journald" \
              "$dest/../hardening/systemd" "$dest/../hardening/cron.d" \
-             "$dest/../hardening/loginfetch"
+             "$dest/../hardening/loginfetch" "$dest/../packages"
     printf 'if [ "$(tty)" = "/dev/tty1" ]; then startx; fi\n' > "$dest/../home/.profile"
     printf '#!/bin/sh\n' > "$dest/../home/.xinitrc"
     printf '# bashrc\n' > "$dest/../home/.bashrc"
@@ -36,8 +37,9 @@ mkfixture() {
         printf '#!/bin/sh\n' > "$dest/../bin/$tool"
         chmod +x "$dest/../bin/$tool"
     done
-    printf '#!/bin/sh\n# DORIS_LIVE\n' > "$dest/../tools/mkwelcome.sh"
+    printf '#!/bin/sh\n# DORIS_LIVE\n# TIMEZONE\n# timedatectl set-timezone\n' > "$dest/../tools/mkwelcome.sh"
     printf '#!/bin/sh\n# DORIS_LIVE\n' > "$dest/../tools/gendoc.sh"
+    printf 'dbus\ndbus-x11\ndbus-user-session\nsystemd-timesyncd\ncron\n' > "$dest/../packages/core.list"
     printf 'icon\n' > "$dest/../local/share/icons/kora/x"
     printf 'theme\n' > "$dest/../local/share/themes/Gruvbox-Dark/x"
     printf 'font\n' > "$dest/../local/share/fonts/Hack/x"
@@ -152,6 +154,22 @@ expect_reject "$WORK/bad-missing-desktop-asset" "missing desktop autostart asset
 mkfixture "$WORK/bad-missing-hardening"
 rm "$WORK/bad-missing-hardening/../hardening/nftables/nftables.conf"
 expect_reject "$WORK/bad-missing-hardening" "missing hardening nftables asset"
+
+mkfixture "$WORK/bad-missing-live-dns-config"
+rm "$WORK/bad-missing-live-dns-config/config/network/00-doris-live-dns.conf"
+expect_reject "$WORK/bad-missing-live-dns-config" "missing live DNS config"
+
+mkfixture "$WORK/bad-missing-alternatives-hook"
+sed -i '/x-file-manager/d' "$WORK/bad-missing-alternatives-hook/config/hooks/live/0300-live-hardening.chroot"
+expect_reject "$WORK/bad-missing-alternatives-hook" "missing live alternatives hook"
+
+mkfixture "$WORK/bad-core-missing-dbus-user-session"
+sed -i '/^dbus-user-session$/d' "$WORK/bad-core-missing-dbus-user-session/../packages/core.list"
+expect_reject "$WORK/bad-core-missing-dbus-user-session" "missing dbus-user-session in core.list"
+
+mkfixture "$WORK/bad-core-extraneous-volume-pkgs"
+printf 'thunar-volman\ngvfs-fuse\n' >> "$WORK/bad-core-extraneous-volume-pkgs/../packages/core.list"
+expect_reject "$WORK/bad-core-extraneous-volume-pkgs" "extraneous thunar-volman/gvfs-fuse in core.list"
 
 # A failed duplicate-package check must not still print a success line.
 mkfixture "$WORK/bad-dup-pkg"

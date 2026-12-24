@@ -1,0 +1,13 @@
+#!/bin/sh
+# 2026 machiner opencode
+# Live disc DNS fallback: if NetworkManager/DHCP left /etc/resolv.conf with
+# no nameserver, append one public fallback so the try-it desktop has DNS.
+set -eu
+case "${2:-}" in
+    up|dhcp4-change|dhcp6-change|connectivity-change) ;;
+    *) exit 0 ;;
+esac
+conf="${DORIS_RESOLV_CONF:-/etc/resolv.conf}"
+if ! grep -q '^[[:space:]]*nameserver[[:space:]]' "$conf" 2>/dev/null; then
+    printf 'nameserver 9.9.9.9\n' >> "$conf"
+fi

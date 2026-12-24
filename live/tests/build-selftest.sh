@@ -13,7 +13,8 @@ mkdir -p "$FIX/config" "$BIN" "$FIX/output"
 
 cp -a "$LIVE_DIR/build.sh" "$LIVE_DIR/.gitignore" "$FIX/"
 cp -a "$LIVE_DIR/config/bootloaders" "$LIVE_DIR/config/hooks" \
-      "$LIVE_DIR/config/package-lists" "$LIVE_DIR/config/archives" "$FIX/config/"
+      "$LIVE_DIR/config/package-lists" "$LIVE_DIR/config/archives" \
+      "$LIVE_DIR/config/network" "$FIX/config/"
 
 # Minimal repo assets next to the live/ dir for overlay + package-list generation.
 mkdir -p "$WORK/packages" "$WORK/home" "$WORK/config" "$WORK/bin" \
@@ -165,7 +166,9 @@ fi
 for f in etc/nftables.conf etc/modules-load.d/ftp-helper.conf \
          etc/sysctl.d/60-doris-privacy.conf etc/systemd/journald.conf \
          etc/systemd/system/cpufreq-governor.service etc/cron.d/debsecan \
-         usr/bin/loginfetch etc/systemd/system/getty@.service.d/override.conf; do
+         usr/bin/loginfetch etc/systemd/system/getty@.service.d/override.conf \
+         etc/NetworkManager/conf.d/00-doris-live-dns.conf \
+         etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback; do
     [[ -s "$FIX/config/includes.chroot/$f" ]] || {
         echo "  HARD: overlay missing live hardening file: $f" >&2
         exit 1
@@ -175,6 +178,14 @@ if grep -rIqE 'BEGIN (OPENSSH|RSA|EC|PGP) PRIVATE KEY|api_key=|token=|secret=|/h
     echo "  HARD: overlay contains credentials/private keys/developer paths" >&2
     exit 1
 fi
+t="$WORK/resolv.test"
+: > "$t"
+DORIS_RESOLV_CONF="$t" sh "$FIX/config/includes.chroot/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback" eth0 up
+grep -qx 'nameserver 9.9.9.9' "$t" || { echo "  HARD: DNS fallback did not add 9.9.9.9" >&2; exit 1; }
+printf 'nameserver 1.2.3.4\n' > "$t"
+DORIS_RESOLV_CONF="$t" sh "$FIX/config/includes.chroot/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback" eth0 up
+[[ "$(cat "$t")" == "nameserver 1.2.3.4" ]] || { echo "  HARD: DNS fallback overwrote DHCP resolver" >&2; exit 1; }
+echo "  ok: live DNS fallback adds 9.9.9.9 only when resolver is empty"
 echo "  ok: live hardening files installed into overlay"
 echo "  ok: overlay secret/developer-path scan clean"
 echo "  ok: desktop overlay baked tokens, welcome, executable bits, no backups, no developer session state"

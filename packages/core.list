@@ -7,6 +7,8 @@ xinit
 x11-xserver-utils
 dbus
 dbus-x11
+dbus-user-session
+systemd-timesyncd
 polkitd
 pkexec
 xdotool
@@ -39,8 +41,6 @@ lxpanel
 thunar
 thunar-archive-plugin
 thunar-media-tags-plugin
-thunar-volman
-gvfs-fuse
 engrampa
 xfce4-clipman
 menu

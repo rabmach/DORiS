@@ -13,6 +13,10 @@ as the way to build a permanent DORiS machine.
 - Live hardening/tweaks: default-deny nftables, journald caps, DORiS sysctl
   drop-ins, loginfetch tty banner, Ctrl+Alt+Backspace, CPU governor service,
   notification autostart; networking comes up via NetworkManager.
+- Live DNS fallback to `9.9.9.9` only when NetworkManager/DHCP supplies no
+  nameserver; live welcome warns that the session starts in UTC with a
+  `timedatectl set-timezone` remedy; `systemd-timesyncd` enabled; live
+  theme-flip crontab installed for the demo.
 - No debian-installer, no memtest, no persistence.
 
 See `.scratch/live-disc/spec.md` for the full spec and tracker.

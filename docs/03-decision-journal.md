@@ -605,3 +605,13 @@ plus a fresh capture/scrub.
 **Alternatives considered:** Screenshot-only proof (rejected: does not prove identity/sudo/hardening); adding a test-only guest hook/service (rejected: changes the product to test it); keybind injection into Openbox (rejected: flaky in practice; tty2 auto-login shell is deterministic).
 
 **Compromise / cost:** Capture timing is fixed by the proof contract; the proof takes longer (~3 minutes for BIOS+UEFI) and depends on QEMU key injection/OCR.
+
+### D28 — Live DNS fallback, offline timezone guidance, NTP, and theme cron (2026-12-24)
+
+**Decision:** The live image keeps a NetworkManager dispatcher fallback that appends `nameserver 9.9.9.9` only when DHCP/NetworkManager leaves `/etc/resolv.conf` without a nameserver. Timezone stays offline: the live welcome warns that the session starts in UTC and shows a copyable `sudo timedatectl set-timezone America/New_York` remedy (list zones with `timedatectl list-timezones`). Add and enable `systemd-timesyncd` for clock sync and install the existing `doris-theme-flip` user crontab block for the live `doris` user as a demo nicety.
+
+**Why:** Real hardware DHCP did not supply a resolver even though QEMU's SLIRP did; the fallback preserves DHCP DNS when present and guarantees a working demo when absent. Automatic timezone detection would require an external geo-IP lookup, which conflicts with the all-local/no-cloud rule; an honest welcome remedy plus timesyncd keeps the live disc offline-friendly. The theme flip showcases the real DORiS desktop.
+
+**Alternatives considered:** Static `nameserver 9.9.9.9` always (rejected: overrides local/router DNS unnecessarily); geo-IP API at boot (rejected: cloud/privacy dependency); blacklisting `nouveau` to hide a harmless hybrid-GPU probe message (rejected: breaks pure-NVIDIA machines); build-host timezone (rejected: non-portable).
+
+**Compromise / cost:** Public DNS fallback is a live-only fallback, not installed-system policy. Timezone requires one manual command per live session when not UTC. The theme flip runs at local 16:44/06:34 only if the session is still up then.

@@ -6,12 +6,12 @@ SHOTS = {
     "menu-early": 7.0,
     "menu-late": 10.0,
     "desktop": 70.0,
-    "runtime": 102.0,
+    "runtime": 132.0,
 }
 KEY_ACTIONS = (
     ("switch-tty2", 72.0, "ctrl-alt-f2"),
 )
-RUNTIME_CMD = "echo USER $(id -un) HOST $(hostname) SUDO $(sudo -n id -un); sudo -n nft list ruleset|grep -q 'policy drop'&&echo NFT; echo KPTR $(sudo -n sysctl -n kernel.kptr_restrict) DMESG $(sudo -n sysctl -n kernel.dmesg_restrict); grep -q 64M /etc/systemd/journald.conf&&echo JOURNAL; test -x /usr/bin/loginfetch&&grep -q DORiS /etc/issue&&echo LOGIN; test -f /etc/xdg/autostart/notification-daemon.desktop&&echo NOTIFY; ip route|grep -q default&&getent hosts deb.debian.org>/dev/null&&echo NET"
+RUNTIME_CMD = "echo USER $(id -un) HOST $(hostname) SUDO $(sudo -n id -un); sudo -n nft list ruleset|grep -q 'policy drop'&&echo NFT; echo KPTR $(sudo -n sysctl -n kernel.kptr_restrict) DMESG $(sudo -n sysctl -n kernel.dmesg_restrict); grep -q 64M /etc/systemd/journald.conf&&echo JOURNAL; test -x /usr/bin/loginfetch&&grep -q DORiS /etc/issue&&echo LOGIN; test -f /etc/xdg/autostart/notification-daemon.desktop&&echo NOTIFY; ip route|grep -q default&&getent hosts deb.debian.org>/dev/null&&echo NET; grep -q '^nameserver ' /etc/resolv.conf&&echo DNS; [ $(readlink -f /usr/bin/x-file-manager) = /usr/bin/thunar ]&&echo FM; [ $(readlink -f /usr/bin/x-text-editor) = /opt/sublime_text/sublime_text ]&&echo TE; test -x /etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback&&echo DNSFB; systemctl is-enabled systemd-timesyncd.service >/dev/null 2>&1&&echo NTP; systemctl is-active --quiet cron&&crontab -l 2>/dev/null|grep -q doris-theme-flip&&echo THEMECRON; dpkg -s dbus-user-session|grep -q 'Status: install ok installed'&&echo DUSBUS; test -S /run/user/$(id -u)/bus&&echo SBUS; systemctl --user show-environment >/dev/null 2>&1&&echo USERMGR; dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.StartServiceByName string:org.gtk.vfs.UDisks2VolumeMonitor uint32:0 >/dev/null 2>&1&&pgrep -x gvfs-udisks2-vo >/dev/null&&pgrep -x udisksd >/dev/null&&echo VOLMON"
 RUNTIME_AT = 75.0
 
 BLURB = "Welcome to DORiS - bespoke digs for your Debian rig"

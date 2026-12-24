@@ -3,7 +3,7 @@
 # Apply the machine-independent DORiS hardening/tweaks inside the live image.
 set -eu
 systemctl set-default multi-user.target 2>/dev/null || true
-systemctl enable nftables.service cpufreq-governor.service 2>/dev/null || true
+systemctl enable nftables.service cpufreq-governor.service systemd-timesyncd.service cron.service 2>/dev/null || true
 systemctl daemon-reload 2>/dev/null || true
 
 # Notification daemon autostart for the Openbox session.
@@ -23,6 +23,28 @@ else
     printf 'XKBOPTIONS="terminate:ctrl_alt_bksp"\n' >> "$KEY"
 fi
 
+# Desktop file-manager and text-editor alternatives (Win+E / Win+F).
+for bin in /usr/bin/thunar /opt/sublime_text/sublime_text; do
+    [ -x "$bin" ] || { echo "live-hardening: missing $bin" >&2; exit 1; }
+done
+update-alternatives --install /usr/bin/x-file-manager x-file-manager /usr/bin/thunar 210
+update-alternatives --install /usr/bin/x-text-editor x-text-editor /opt/sublime_text/sublime_text 210
+
+# Live demo nicety: same theme-flip cron schedule as user task 10.
+if command -v crontab >/dev/null 2>&1 && id doris >/dev/null 2>&1; then
+    mkdir -p /home/doris/.local/state
+    chown -R doris:doris /home/doris/.local/state
+    crontab -u doris - <<'EOF'
+# >>> doris-theme-flip >>>
+44 16 * * *  DISPLAY=:0 $HOME/bin/doris-theme --flip-to gruvbox --say "Hey, you see that? That's friggen magic!" >> $HOME/.local/state/doris-theme-cron.log 2>&1
+34 6 * * *  DISPLAY=:0 $HOME/bin/doris-theme --flip-to nord --say "MO magic for the new day" >> $HOME/.local/state/doris-theme-cron.log 2>&1
+# <<< doris-theme-flip <<<
+EOF
+fi
+
+# NetworkManager writes DHCP-provided resolvers directly to /etc/resolv.conf.
+if [ -L /etc/resolv.conf ]; then rm -f /etc/resolv.conf; fi
+: > /etc/resolv.conf
 chmod 755 /usr/bin/loginfetch 2>/dev/null || true
-chmod 644 /etc/nftables.conf /etc/cron.d/debsecan /etc/systemd/journald.conf 2>/dev/null || true
+chmod 644 /etc/nftables.conf /etc/cron.d/debsecan /etc/systemd/journald.conf /etc/resolv.conf 2>/dev/null || true
 exit 0

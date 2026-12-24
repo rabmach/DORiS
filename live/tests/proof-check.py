@@ -175,6 +175,8 @@ def check_squashfs(fs: str) -> None:
         fail("squashfs payload welcome.txt missing live-session context")
     if "Live hardening: default-deny nftables" not in welcome:
         fail("squashfs payload welcome.txt missing live hardening wiring")
+    if "TIMEZONE" not in welcome or "timedatectl set-timezone" not in welcome:
+        fail("squashfs payload welcome.txt missing live timezone warning/remedy")
     if re.search(r"192\.168\.1\.1|nftables firewall|pinned to your trusted router", welcome):
         fail("squashfs payload welcome.txt contains host DNS or un-applied hardening claims")
     rcxml = cat("home/doris/.config/openbox/rc.xml")
@@ -182,6 +184,15 @@ def check_squashfs(fs: str) -> None:
         fail("squashfs payload rc.xml tokens not resolved to doris")
     if "doris-welcome" not in cat("home/doris/.config/openbox/autostart"):
         fail("squashfs payload openbox autostart missing doris-welcome")
+    dnsconf = cat("etc/NetworkManager/conf.d/00-doris-live-dns.conf")
+    if "dns=default" not in dnsconf or "rc-manager=file" not in dnsconf:
+        fail("squashfs payload live DNS config missing dns=default/rc-manager=file")
+    dnsfb = cat("etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback")
+    if "nameserver 9.9.9.9" not in dnsfb:
+        fail("squashfs payload live DNS fallback missing")
+    for pkg in ("dbus-user-session", "systemd-timesyncd", "gvfs-backends", "gvfs-daemons", "udisks2"):
+        if f"Package: {pkg}\nStatus: install ok installed" not in status:
+            fail(f"squashfs payload missing required desktop package: {pkg}")
     doc = cat("home/doris/what-it-is.md")
     if "# what it is" not in doc or "*for doris at DORiS - " not in doc:
         fail("squashfs payload what-it-is.md not generated for doris@DORiS")
@@ -258,6 +269,16 @@ def check_captures(outdir: str) -> None:
             ("login", "loginfetch banner"),
             ("notify", "notification autostart"),
             ("net", "live networking"),
+            ("dns", "live DNS resolver"),
+            ("fm", "x-file-manager -> thunar"),
+            ("te", "x-text-editor -> sublime_text"),
+            ("dnsfb", "live DNS fallback script installed"),
+            ("ntp", "systemd-timesyncd enabled"),
+            ("themecron", "live theme-flip cron installed + cron active"),
+            ("dusbus", "dbus-user-session installed"),
+            ("sbus", "session D-Bus socket"),
+            ("usermgr", "systemd user manager"),
+            ("volmon", "gvfs udisks2 volume monitor + udisksd"),
         ):
             if marker not in runtime_lines:
                 fail(f"{mode}: runtime probe missing {label} (expected line {marker!r})")

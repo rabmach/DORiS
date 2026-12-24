@@ -182,6 +182,12 @@ echo
 echo "  $((RANDOM % ${#JOKES[@]}))" >/dev/null   # keep $RANDOM honest
 printf '  Dad joke for today:  %s\n' "${JOKES[$((RANDOM % ${#JOKES[@]}))]}"
 
+if [[ "$LIVE" == "true" ]]; then
+    echo
+    echo "  TIMEZONE - this live session starts in UTC. Set yours with:"
+    echo "   * sudo timedatectl set-timezone America/New_York"
+    echo "     (use your own zone; list with: timedatectl list-timezones)"
+fi
 echo
 echo "  Later, bitches!"
 echo "  ----------------------------------------------------------"

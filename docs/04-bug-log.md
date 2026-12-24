@@ -688,3 +688,45 @@ delimiters (`//<ip>:`) before deciding a device already exists.
 **Fix:** Exclude `config/geany/session.conf` from the live overlay; add build-selftest/proof-check guards rejecting developer session markers.
 
 **Proof:** `build-selftest.sh` fails if the session file/markers appear; final ISO proof rejects `home/doris/.config/geany/session.conf`.
+
+### BUG-027 — live disc had empty /etc/resolv.conf until manually edited (2026-12-24, live release feedback)
+
+**Symptom:** On real hardware the live desktop had no DNS until adding `nameserver 192.168.1.1` to `/etc/resolv.conf` (`rslv`).
+
+**Root cause:** The live image shipped an empty regular `/etc/resolv.conf` and no explicit NetworkManager resolver policy (`dns=default`/`rc-manager=file`), so DHCP-supplied resolvers were not reliably written.
+
+**Fix:** Ship `/etc/NetworkManager/conf.d/00-doris-live-dns.conf` with `dns=default` and `rc-manager=file`; hook resets `/etc/resolv.conf` to a writable regular file.
+
+**Proof:** Runtime QEMU proof asserts `/etc/resolv.conf` has a nameserver and name resolution succeeds; static/build checks assert the config; proof-selftest rejects missing config/DNS markers.
+
+**Follow-up (real hardware):** The router DHCP did not supply a resolver, leaving `/etc/resolv.conf` empty even though NetworkManager was connected. Added `/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback`: if NM/DHCP leaves no nameserver, append `nameserver 9.9.9.9`; if DHCP supplied one, leave it untouched. Build-selftest exercises both branches; proof checks the dispatcher is installed.
+
+### BUG-028 — x-file-manager / x-text-editor alternatives missing on live disc (2026-12-24, live release feedback)
+
+**Symptom:** Win+E/Win+F did nothing on the live disc; no `x-file-manager`/`x-text-editor` alternative existed.
+
+**Root cause:** The restore task `tasks/system/04-assets.sh` sets these alternatives, but the live build only copied assets and never ran the equivalent alternatives action.
+
+**Fix:** `0300-live-hardening.chroot` installs `x-file-manager -> /usr/bin/thunar` and `x-text-editor -> /opt/sublime_text/sublime_text` at priority 210, failing the build if either binary is missing.
+
+**Proof:** Static gate checks the hook lines; runtime proof resolves both alternatives; negative fixtures reject missing hook lines/markers.
+
+### BUG-029 — removable devices not shown: missing user D-Bus session (2026-12-24, live release feedback)
+
+**Symptom:** Plugged-in USB drives did not appear in Thunar on the live disc. Locally devices show fine even though `thunar-volman` and `gvfs-fuse` are NOT installed.
+
+**Root cause:** The live image lacked `dbus-user-session` (present on the full local Debian install, omitted from `packages/core.list`). Without it there is no `/run/user/1000/bus` systemd user D-Bus session, so `gvfs-udisks2-volume-monitor` (from `gvfs-daemons`) never activates and Thunar's GVolumeMonitor has no removable devices. `gvfs-backends` was already present; `thunar-volman`/`gvfs-fuse` were a false trail.
+
+**Fix:** Add `dbus-user-session` to `packages/core.list`; remove the accidental `thunar-volman`/`gvfs-fuse` additions (not needed for visibility). Live package derivation picks up `dbus-user-session`.
+
+**Proof:** Squashfs status requires `dbus-user-session`, `gvfs-backends`, `gvfs-daemons`, `udisks2`; static gate requires `dbus-user-session` and excludes `thunar-volman`/`gvfs-fuse`; runtime proof asserts session bus socket, systemd user manager, and activated `gvfs-udisks2-volume-monitor` + `udisksd`; negative fixtures reject missing package and missing runtime markers.
+
+### BUG-030 — live desktop clock stuck in UTC (2026-12-24, live release feedback)
+
+**Symptom:** The live panel clock was hours off for an EST user because the image defaulted to `Etc/UTC` and had no automatic location detection.
+
+**Root cause:** A live image has no installer timezone selection and no offline way to infer the user's zone; also `systemd-timesyncd` was absent from the live package set.
+
+**Fix:** Keep timezone handling offline per project rules: add a live-only TIMEZONE warning + copyable `sudo timedatectl set-timezone America/New_York` remedy at the bottom of the welcome; add `systemd-timesyncd` to `packages/core.list` and enable it in the live hook. Add the user theme-flip crontab block for `doris` as a demo nicety and prove cron/crontab/timezone-warning presence.
+
+**Proof:** Static gate checks welcome remedy, core.list timesyncd, hook enable/crontab lines; runtime proof asserts timesyncd enabled and cron active + theme-flip crontab; proof-selftest negative fixtures reject missing timezone warning/runtime markers.

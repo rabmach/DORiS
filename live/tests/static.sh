@@ -164,6 +164,29 @@ assert_has build.sh 'hardening/nftables/nftables\.conf' "overlay installs nftabl
 assert_has build.sh 'hardening/journald/journald\.conf' "overlay installs journald cap"
 assert_has build.sh 'hardening/loginfetch/loginfetch' "overlay installs loginfetch"
 assert_has build.sh 'hardening/loginfetch/getty-override\.conf' "overlay installs getty loginfetch override"
+[[ -s config/network/00-doris-live-dns.conf ]] && ok "live DNS config authored" || hard "missing live DNS config"
+assert_has config/network/00-doris-live-dns.conf '^dns=default$' "live DNS config dns=default"
+assert_has config/network/00-doris-live-dns.conf '^rc-manager=file$' "live DNS config rc-manager=file"
+assert_has build.sh 'config/network/00-doris-live-dns\.conf' "overlay installs live DNS config"
+[[ -x config/network/90-doris-live-dns-fallback ]] && ok "live DNS fallback script authored/executable" || hard "missing/inexecutable live DNS fallback"
+assert_has config/network/90-doris-live-dns-fallback 'nameserver 9\.9\.9\.9' "live DNS fallback uses 9.9.9.9"
+assert_has build.sh '90-doris-live-dns-fallback' "overlay installs DNS fallback dispatcher"
+assert_has config/hooks/live/0300-live-hardening.chroot 'update-alternatives --install /usr/bin/x-file-manager x-file-manager /usr/bin/thunar 210' "hardening hook sets x-file-manager -> thunar"
+assert_has config/hooks/live/0300-live-hardening.chroot 'update-alternatives --install /usr/bin/x-text-editor x-text-editor /opt/sublime_text/sublime_text 210' "hardening hook sets x-text-editor -> sublime_text"
+for pkg in dbus-user-session systemd-timesyncd cron; do
+    grep -qx "$pkg" ../packages/core.list && ok "core.list includes $pkg" || hard "core.list missing $pkg"
+done
+assert_has config/network/90-doris-live-dns-fallback 'nameserver 9\.9\.9\.9' "live DNS fallback uses 9.9.9.9"
+assert_has config/hooks/live/0300-live-hardening.chroot 'systemd-timesyncd\.service' "hardening hook enables systemd-timesyncd"
+assert_has config/hooks/live/0300-live-hardening.chroot 'crontab -u doris' "hardening hook installs live theme cron"
+assert_has config/hooks/live/0300-live-hardening.chroot 'doris-theme-flip' "hardening hook writes theme-flip crontab"
+assert_has ../tools/mkwelcome.sh 'timedatectl set-timezone' "live welcome carries timezone remedy"
+assert_has ../tools/mkwelcome.sh 'TIMEZONE' "live welcome warns about UTC timezone"
+if grep -qxE 'thunar-volman|gvfs-fuse' ../packages/core.list; then
+    hard "core.list reintroduced thunar-volman/gvfs-fuse (not the device-visibility fix)"
+else
+    ok "core.list excludes nonessential thunar-volman/gvfs-fuse"
+fi
 [[ -x config/hooks/live/0300-live-hardening.chroot ]] && ok "live hardening hook present" || hard "missing live hardening hook"
 assert_has config/hooks/live/0300-live-hardening.chroot 'nftables\.service' "hardening hook enables nftables"
 assert_has config/hooks/live/0300-live-hardening.chroot 'notification-daemon' "hardening hook wires notification autostart"

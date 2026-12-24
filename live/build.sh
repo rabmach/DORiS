@@ -166,7 +166,8 @@ generate_overlay() {
     done
     mkdir -p "$overlay/etc/modules-load.d" "$overlay/etc/sysctl.d" \
              "$overlay/etc/systemd/system/getty@.service.d" \
-             "$overlay/etc/cron.d" "$overlay/usr/bin"
+             "$overlay/etc/cron.d" "$overlay/usr/bin" \
+             "$overlay/etc/NetworkManager/conf.d"
     cp -a "$REPO_DIR/hardening/nftables/nftables.conf" "$overlay/etc/nftables.conf"
     cp -a "$REPO_DIR/hardening/modules-load.d/ftp-helper.conf" \
         "$overlay/etc/modules-load.d/ftp-helper.conf"
@@ -178,6 +179,12 @@ generate_overlay() {
     cp -a "$REPO_DIR/hardening/loginfetch/loginfetch" "$overlay/usr/bin/loginfetch"
     cp -a "$REPO_DIR/hardening/loginfetch/getty-override.conf" \
         "$overlay/etc/systemd/system/getty@.service.d/override.conf"
+    cp -a "$LIVE_DIR/config/network/00-doris-live-dns.conf" \
+        "$overlay/etc/NetworkManager/conf.d/00-doris-live-dns.conf"
+    mkdir -p "$overlay/etc/NetworkManager/dispatcher.d"
+    cp -a "$LIVE_DIR/config/network/90-doris-live-dns-fallback" \
+        "$overlay/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback"
+    chmod 755 "$overlay/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback"
     chmod 755 "$overlay/usr/bin/loginfetch"
     find "$overlay" -type f -name '*.bak-*' -delete
     rm -f "$overlay/home/doris/.config/geany/session.conf"

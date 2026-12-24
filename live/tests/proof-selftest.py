@@ -23,7 +23,7 @@ PROOF_CHECK = os.path.join(HERE, "proof-check.py")
 
 
 def make_image(path: str, lines: list[tuple[int, str]]) -> None:
-    cmd = ["convert", "-size", "800x480", "xc:black", "-fill", "white",
+    cmd = ["convert", "-size", "800x1000", "xc:black", "-fill", "white",
            "-font", FONT, "-pointsize", "22"]
     for y, text in lines:
         cmd += ["-annotate", f"+40+{y}", text]
@@ -77,6 +77,16 @@ def make_fixture(root: str, *, blurb: str = contract.BLURB,
             (330, "LOGIN"),
             (380, "NOTIFY"),
             (430, "NET"),
+            (480, "DNS"),
+            (530, "FM"),
+            (580, "TE"),
+            (630, "DUSBUS"),
+            (680, "SBUS"),
+            (730, "USERMGR"),
+            (780, "VOLMON"),
+            (830, "DNSFB"),
+            (880, "NTP"),
+            (930, "THEMECRON"),
         ]
     for mode in ("bios", "uefi"):
         d = os.path.join(root, mode)
@@ -103,6 +113,7 @@ def run_proof(outdir: str) -> subprocess.CompletedProcess:
 def make_iso_fixture(work: str, name: str, *, extra_tree: str | None = None,
                      extra_fs: str | None = None,
                      extra_status: str = "",
+                     omit_packages: tuple[str, ...] = (),
                      override_fs: dict[str, str | None] | None = None) -> str:
     root = os.path.join(work, name)
     tree = os.path.join(root, "tree")
@@ -125,13 +136,19 @@ def make_iso_fixture(work: str, name: str, *, extra_tree: str | None = None,
                 'menuentry "Boot DORiS Live" --hotkey=l {\n'
                 '\tlinux /live/vmlinuz boot=live components username=doris hostname=DORiS autologin quiet findiso=${iso_path}\n'
                 '\tinitrd /live/initrd.img\n}\n')
+    base_pkgs = ("bash", "dbus-user-session", "systemd-timesyncd", "gvfs-backends", "gvfs-daemons", "udisks2")
     with open(os.path.join(fs, "var", "lib", "dpkg", "status"), "w") as f:
-        f.write("Package: bash\nStatus: install ok installed\n\n" + extra_status)
+        for pkg in base_pkgs:
+            if pkg not in omit_packages:
+                f.write(f"Package: {pkg}\nStatus: install ok installed\n\n")
+        f.write(extra_status)
     fs_files = {
         "etc/passwd": "root:x:0:0:root:/root:/bin/bash\ndoris:x:1000:1000:DORiS:/home/doris:/bin/bash\n",
         "etc/sudoers.d/doris": "doris ALL=(ALL) NOPASSWD:ALL\n",
+        "etc/NetworkManager/conf.d/00-doris-live-dns.conf": "[main]\ndns=default\nrc-manager=file\n",
+        "etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback": "#!/bin/sh\nprintf 'nameserver 9.9.9.9\\n'\n",
         "home/doris/.profile": "if [ -z \"${DISPLAY}\" ] && [ \"$(tty)\" = \"/dev/tty1\" ]; then startx; fi\n",
-        "home/doris/.config/doris/welcome.txt": "welcome back to your DORiS desktop.\nLIVE TRY-IT SESSION - RAM-only, nothing here persists after reboot.\nLive hardening: default-deny nftables, journald caps, DORiS sysctls, loginfetch.\nLater, bitches!\n",
+        "home/doris/.config/doris/welcome.txt": "welcome back to your DORiS desktop.\nLIVE TRY-IT SESSION - RAM-only, nothing here persists after reboot.\nLive hardening: default-deny nftables, journald caps, DORiS sysctls, loginfetch.\nTIMEZONE - this live session starts in UTC. Set yours with: sudo timedatectl set-timezone America/New_York\nLater, bitches!\n",
         "home/doris/.config/openbox/rc.xml": "<command>/home/doris/bin/doris-theme</command>\n",
         "home/doris/.config/openbox/autostart": "(sleep 10s && exec $HOME/bin/doris-welcome) &\n",
         "home/doris/what-it-is.md": "# what it is\n\n*for doris at DORiS - Dec 23 2026 · live try-it session (RAM-only) · DORiS v2.2*\n",
@@ -243,6 +260,16 @@ def main() -> int:
         ])
         expect_fail(bad, "wrong runtime sudo")
 
+        bad = os.path.join(work, "bad-runtime-usability")
+        shutil.copytree(good, bad)
+        make_fixture(bad, runtime_lines=[
+            (80, f"doris@DORiS:~$ {contract.RUNTIME_CMD}"),
+            (130, f"USER {contract.USERNAME} HOST {contract.HOSTNAME} SUDO {contract.SUDO_EXPECT}"),
+            (180, "NFT"), (230, "KPTR 2 DMESG 1"), (280, "JOURNAL"),
+            (330, "LOGIN"), (380, "NOTIFY"), (430, "NET"),
+        ])
+        expect_fail(bad, "missing runtime DNS/alternatives/packages")
+
         bad = os.path.join(work, "bad-runtime-hardening")
         shutil.copytree(good, bad)
         make_fixture(bad, runtime_lines=[
@@ -260,6 +287,22 @@ def main() -> int:
             print(f"  HARD: good ISO fixture failed:\n{p.stdout}\n{p.stderr}", file=sys.stderr)
             raise SystemExit(1)
         print("  ok: good ISO fixture passes")
+
+        iso = make_iso_fixture(work, "iso-missing-dbus-user-session",
+                               omit_packages=("dbus-user-session",))
+        p = run_full_proof(iso, good)
+        if p.returncode == 0:
+            print("  HARD: missing dbus-user-session fixture was not rejected", file=sys.stderr)
+            raise SystemExit(1)
+        print("  ok: missing dbus-user-session fixture rejected")
+
+        iso = make_iso_fixture(work, "iso-missing-dns-conf",
+                               override_fs={"etc/NetworkManager/conf.d/00-doris-live-dns.conf": None})
+        p = run_full_proof(iso, good)
+        if p.returncode == 0:
+            print("  HARD: missing live DNS config fixture was not rejected", file=sys.stderr)
+            raise SystemExit(1)
+        print("  ok: missing live DNS config fixture rejected")
 
         iso = make_iso_fixture(work, "iso-installer", extra_tree="install/vmlinuz")
         p = run_full_proof(iso, good)
