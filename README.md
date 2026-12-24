@@ -12,6 +12,8 @@ DORiS is a desktop restoration/installation system for **any amd64 machine** run
 
 DORiS also has an optional ephemeral **live try-it disc** built from the same kit: boot it on amd64 hardware or in QEMU, land in the real DORiS Openbox desktop as `doris` (auto-login, passwordless sudo), look around, and reboot — nothing persists. It is **not** an installer and never replaces `restore.sh` / `user-setup.sh` as the way to build a permanent DORiS machine.
 
+[Grab it](https://github.com/rabmach/DORiS/releases/download/live-20261224/DORiS-Live-Dec2026.iso), burn it, boot and go.
+
 ```sh
 sudo ./live/build.sh --clean     # needs network/apt; output: live/output/doris-live-trixie-YYYYMMDD.iso
 # boot the ISO in QEMU/BIOS+UEFI, or write it to a USB stick:
