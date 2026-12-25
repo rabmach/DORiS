@@ -22,7 +22,7 @@ sudo ./live/build.sh --clean     # needs network/apt; output: live/output/doris-
 #   sudo dd if=live/output/doris-live-trixie-YYYYMMDD.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
-The live disc carries the full core package set and DORiS desktop, machine-independent hardening/tweaks (default-deny nftables, journald caps, DORiS sysctls, loginfetch, notification autostart), first-login welcome, and `~/what-it-is.md`. Build/proof details, prerequisites, and limits are in [`live/README.md`](live/README.md). When the `live/` subtree is present, `tools/selftest.sh` runs the live static checks too; a restore-only checkout stays green without them.
+The live disc carries the full core package set and DORiS desktop, machine-independent hardening/tweaks (default-deny nftables, journald caps, DORiS sysctls, loginfetch, notification autostart), first-login welcome, and `~/what-it-is.md`. When the `live/` subtree is present, `tools/selftest.sh` runs the live static checks too; a restore-only checkout stays green without them.
 
 [**Get there from here.**](docs/01-the-path.md)
 
@@ -291,6 +291,7 @@ watch the kit work end to end.
   task, the supporting machinery, and the honest limits.
 * [**01 — The Path**](docs/01-the-path.md) — what you need, the concepts,
   and the step-by-step from fresh net-install to running DORiS.
+* [**02 - ethos/creed**](docs/02-creed.md) - Because, why? 
 * [**03 — The Decision Journal**](docs/03-decision-journal.md) — every real
    decision in the kit, with the if/then/buts: why Openbox, why bash, why the
    firewall has an all-TCP outbound, why the kit split in two.
