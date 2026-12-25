@@ -7,6 +7,8 @@ DORiS is a desktop restoration/installation system for **any amd64 machine** run
 ![The DORiS desktop](docs/images/doris1.jpg)
 *DORiS desktop — Openbox, keyboard-driven, tuned. Gruvbox-dark shown, nord is in there, too, gnome apps cooperate; it's all good. In fact, hit c'tarl+shift+t one time.*
 
+![Nord Desktop](docs/images/desktop.jpg)
+
 
 ## Try it without installing: the optional live disc
 
