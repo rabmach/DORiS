@@ -9,6 +9,8 @@ DORiS is a desktop restoration/installation system for **any amd64 machine** run
 
 ![Nord Desktop](docs/images/desktop.jpg)
 
+> **Releases:** current is **v2.3 — Ensurability**. Older kit release tags were pruned to keep the repo tight; the live disc release remains. Past cloners can still pull updates.
+
 
 ## Try it without installing: the optional live disc
 

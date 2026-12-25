@@ -1,0 +1,1033 @@
+#!/usr/bin/env bash
+# 2026 machiner opencode
+# dumpit — space-efficient incremental snapshots via rsync --link-dest.
+#
+# Remembers the dump base between runs (saved to ~/.config/dumpit).
+# First run: asks where to dump. Later runs: reuse, with option to change.
+# Logs to ~/.local/state/dumpit.log.
+#
+# Usage:
+#   dumpit          — normal run (remembers base, offers to change)
+#   dumpit --new    — force choosing a new base directory
+#   dumpit --cron   — non-interactive daily run (skips if base not mounted)
+#   dumpit --doctor — check base, last snapshot, partials, free space
+set -euo pipefail
+
+CONFIG="$HOME/.config/dumpit"
+LOGDIR="$HOME/.local/state"
+LOGFILE="$LOGDIR/dumpit.log"
+EXCLUDES_FILE="$CONFIG.excludes"
+LOCKFILE="$LOGDIR/dumpit.lock"
+CRON_BEGIN='# >>> dumpit daily >>>'
+CRON_END='# <<< dumpit daily <<<'
+mkdir -p "$LOGDIR" "$(dirname "$CONFIG")"
+
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOGFILE"
+}
+
+notify() {
+    command -v notify-send >/dev/null 2>&1 && notify-send "  dumpit" "$1" 2>/dev/null || true
+}
+
+notify_critical() {
+    command -v notify-send >/dev/null 2>&1 &&
+        notify-send -u critical -a dumpit "  dumpit" "$1" 2>/dev/null || true
+}
+
+script_self() {
+    readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "$0"
+}
+
+# Install the daily cron job once, after a successful backup. Idempotent:
+# the marker block is the receipt, so re-runs never stack duplicate lines.
+ensure_cron() {
+    local self line existing rc
+    self="$(script_self)"
+    [ -n "$self" ] || return 0
+    if ! command -v crontab >/dev/null 2>&1; then
+        log "WARN: crontab not found — daily cron not installed"
+        return 0
+    fi
+    if existing="$(crontab -l 2>&1)"; then rc=0; else rc=$?; fi
+    if [ "$rc" -ne 0 ]; then
+        case "$existing" in
+            *"no crontab for"*) existing="" ;;
+            *)
+                log "WARN: could not read crontab — not installing daily cron"
+                return 0
+                ;;
+        esac
+    fi
+    if grep -qF "$CRON_BEGIN" <<< "$existing"; then
+        return 0
+    fi
+    line="30 19 * * * $self --cron >>$LOGDIR/dumpit-cron.log 2>&1"
+    if { [ -n "$existing" ] && printf '%s\n' "$existing"; printf '%s\n%s\n%s\n' "$CRON_BEGIN" "$line" "$CRON_END"; } | crontab -; then
+        log "daily cron installed: $line"
+    else
+        log "WARN: could not install daily cron"
+    fi
+}
+
+# ---------- restore mode --------------------------------------------------
+# dumpit --restore [--from SNAP] [--pick PATH]... [--to DIR] [--apply] [--list]
+#   --from SNAP   snapshot dir, or a name under the dump base ("latest" =
+#                 newest). Omit and it asks, newest first.
+#   --pick PATH   file or directory inside the snapshot, relative to $HOME.
+#                 Repeatable. Omit to choose in a file browser (or on the tty).
+#   --to DIR      where to put it (default: $HOME).
+#   --apply       actually write. Without it you get a preview only.
+#   --list        list snapshots in the dump base and exit.
+#
+# Nothing is ever deleted from the destination. Anything that would be
+# overwritten is moved to ~/.local/state/dumpit/restore-backups/<stamp>/
+# first, so a mistaken restore is itself restorable.
+
+have_gui() {
+    command -v zenity >/dev/null 2>&1 &&
+        [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] &&
+        [ -z "${DUMPIT_NOGUI:-}" ]
+}
+
+ui_info() {
+    local title="$1" text="$2"
+    if have_gui; then
+        zenity --info --title="  $title" --text="$text" 2>/dev/null || true
+    else
+        printf '%s\n' "$text"
+    fi
+}
+
+ui_error() {
+    local title="$1" text="$2"
+    if have_gui; then
+        zenity --error --title="  $title" --text="$text" 2>/dev/null || true
+    else
+        printf '%s\n' "$text" >&2
+    fi
+}
+
+fail_backup() {
+    local msg="$1"
+    log "ERROR: $msg"
+    if [ "$MODE" = cron ]; then
+        notify_critical "Backup failed — $msg"
+    else
+        notify "Backup failed — $msg"
+    fi
+    ui_error "Backup failed" "$msg"
+    exit 1
+}
+
+ui_confirm() {
+    local title="$1" text="$2" ok="$3" cancel="$4" prompt="$5"
+    if have_gui; then
+        zenity --question --title="  $title" --text="$text" \
+            --ok-label="$ok" --cancel-label="$cancel" >/dev/null 2>&1
+    else
+        local ans
+        read -rp "$prompt" ans || return 1
+        [[ -z "${ans:-}" || "${ans:-}" =~ ^[yY] ]]
+    fi
+}
+
+ui_confirm_text() {
+    local title="$1" file="$2" ok="$3" cancel="$4"
+    if have_gui; then
+        zenity --text-info --title="  $title" --ok-label="$ok" --cancel-label="$cancel" \
+            --width=900 --height=520 --filename="$file" 2>/dev/null
+    else
+        cat "$file"
+        local ans
+        read -rp "Restore these files? [y/N] " ans || true
+        [[ "${ans:-}" =~ ^[yY] ]]
+    fi
+}
+
+# Run a command while showing a pulsating zenity progress dialog. The fd
+# writer is held open until the command finishes, then closed so zenity
+# exits on EOF. In tty mode it just runs the command directly.
+ui_progress_run() {
+    local title="$1" msg="$2"; shift 2
+    if ! have_gui; then
+        "$@"
+        return $?
+    fi
+    local fifo zpid rc
+    fifo="$(mktemp "${TMPDIR:-/tmp}/dumpit-progress.XXXXXX")" || { "$@"; return $?; }
+    rm -f "$fifo"
+    if ! mkfifo "$fifo" 2>/dev/null; then
+        rm -f "$fifo"
+        "$@"
+        return $?
+    fi
+    exec 8<>"$fifo"
+    zenity --progress --pulsate --auto-close --title="  $title" --text="$msg" \
+        < "$fifo" 8>&- >/dev/null 2>&1 &
+    zpid=$!
+    if "$@"; then rc=0; else rc=$?; fi
+    exec 8>&-
+    wait "$zpid" 2>/dev/null || true
+    rm -f "$fifo"
+    return "$rc"
+}
+
+# Loud alert for things the user must not miss (e.g. keybind backup with the
+# drive not plugged in): critical desktop notification + blocking zenity
+# error when a GUI is available, and always a log line.
+alert() {
+    local msg="$1"
+    log "ALERT: $msg"
+    notify_critical "$msg"
+    if have_gui; then
+        ui_error "dumpit" "$msg"
+    fi
+}
+
+base_is_mounted() {
+    local dir="${1:-${BASE:-}}"
+    [ -n "$dir" ] && [ -d "$dir" ] || return 1
+    findmnt -T "$dir" -o TARGET -n 2>/dev/null | grep -q '^/media/'
+}
+
+configured_base() {
+    local b="${DUMPIT_BASE:-}"
+    [ -n "$b" ] || b="$(cat "$CONFIG" 2>/dev/null || true)"
+    printf '%s' "$b"
+}
+
+snapshot_names() {
+    [ -n "${BASE:-}" ] && [ -d "$BASE" ] || return 0
+    find "$BASE" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\n' 2>/dev/null | sort -Vr
+}
+
+is_snapshot_name() {
+    [[ "${1:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)?$ ]]
+}
+
+dated_snapshot_names() {
+    local n
+    while IFS= read -r n; do
+        is_snapshot_name "$n" && printf '%s\n' "$n"
+    done < <(snapshot_names)
+}
+
+load_snapshots() {
+    mapfile -t SNAPS < <(dated_snapshot_names)
+    [ "${#SNAPS[@]}" -gt 0 ]
+}
+
+latest_snapshot_name() {
+    local -a names=()
+    mapfile -t names < <(dated_snapshot_names)
+    printf '%s' "${names[0]:-}"
+}
+
+manifest_path() {
+    local name="$1" base="${2:-$BASE}"
+    printf '%s/.dumpit/manifests/%s.sha256' "$base" "$name"
+}
+
+snapshot_protect() {
+    local dir="$1" flag="$2" rc=0 kind
+    local -a sudo_prefix=() kinds=(files dirs) find_cmd=()
+    command -v chattr >/dev/null 2>&1 || return 1
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        sudo_prefix=(sudo -n)
+    fi
+    # chattr cannot touch symlinks (EOPNOTSUPP); only regular files and dirs.
+    # Files first when locking, dirs first (bottom-up) when unlocking.
+    [ "$flag" = "+i" ] || kinds=(dirs files)
+    for kind in "${kinds[@]}"; do
+        if [ "$kind" = files ]; then
+            find_cmd=(find "$dir" -type f -print0)
+        else
+            find_cmd=(find "$dir" -depth -type d -print0)
+        fi
+        "${find_cmd[@]}" |
+            xargs -0 -r "${sudo_prefix[@]}" chattr "$flag" 2>/dev/null || rc=1
+    done
+    return "$rc"
+}
+
+quarantine_snapshot() {
+    local dir="$1" qbase qdir seq=2
+    [ -d "$dir" ] || return 0
+    if ! mkdir -p "$BASE/.incomplete" 2>/dev/null; then
+        log "WARN: could not create $BASE/.incomplete — left at $dir"
+        return 1
+    fi
+    qbase="$BASE/.incomplete/$(basename "$dir")-$(date +%Y%m%d-%H%M%S)"
+    qdir="$qbase"
+    while [ -e "$qdir" ]; do
+        qdir="$qbase-$seq"; seq=$((seq+1))
+    done
+    if mv "$dir" "$qdir"; then
+        log "  quarantined snapshot at $qdir"
+        return 0
+    fi
+    log "WARN: could not quarantine $dir"
+    return 1
+}
+
+write_manifest() {
+    local snapdir="$1" name="$2"
+    local mdir tmp
+    mdir="$(dirname "$(manifest_path "$name")")"
+    tmp="$mdir/.$name.sha256.tmp"
+    mkdir -p "$mdir" 2>/dev/null || return 1
+    if ( cd "$snapdir" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum ) > "$tmp" 2>/dev/null; then
+        mv -f "$tmp" "$(manifest_path "$name")"
+        log "manifest written: $(manifest_path "$name")"
+    else
+        rm -f "$tmp"
+        log "ERROR: could not write manifest for $name"
+        return 1
+    fi
+}
+
+verify_snapshot() {
+    local name="$1" snap manifest base
+    if [ -z "$name" ]; then
+        name="$(latest_snapshot_name)"
+        [ -n "$name" ] || { echo "verify: no snapshots in ${BASE:-?}" >&2; return 1; }
+    fi
+    case "$name" in
+        /*) snap="$name" ;;
+        latest|newest) snap="$BASE/$(latest_snapshot_name)" ;;
+        *) snap="$BASE/$name" ;;
+    esac
+    [ -d "$snap" ] || { echo "verify: no such snapshot: $snap" >&2; return 1; }
+    name="$(basename "$snap")"
+    base="${BASE:-$(dirname "$snap")}"
+    manifest="$(manifest_path "$name" "$base")"
+    [ -s "$manifest" ] || { echo "verify: no manifest for $name: $manifest" >&2; return 1; }
+    if ( cd "$snap" && sha256sum -c --quiet --strict "$manifest" ); then
+        echo "verify: OK — $name"
+        return 0
+    fi
+    echo "verify: FAILED — $name (see mismatches above)" >&2
+    return 1
+}
+
+prune_one_dir() {
+    local dir="$1" label="$2"
+    snapshot_protect "$dir" -i 2>/dev/null || true
+    if rm -rf -- "$dir"; then
+        rm -f -- "$(manifest_path "$(basename "$dir")")"
+        log "pruned $label: $(basename "$dir")"
+        return 0
+    fi
+    log "WARN: could not prune $label: $(basename "$dir")"
+    return 1
+}
+
+prune_snapshots() {
+    local protected="${1:-}" keep="${DUMPIT_KEEP:-3}"
+    case "$keep" in ''|*[!0-9]*) keep=3 ;; esac
+    [ "$keep" -ge 1 ] || keep=1
+    local -a snaps=() remaining=()
+    local name dir pruned=0 idx unlocked=0
+    mapfile -t snaps < <(dated_snapshot_names)
+    for ((idx=keep; idx<${#snaps[@]}; idx++)); do
+        name="${snaps[$idx]}"
+        [ "$name" = "$protected" ] && continue
+        dir="$BASE/$name"
+        [ -L "$dir" ] && continue
+        unlocked=1
+        prune_one_dir "$dir" "old snapshot" && pruned=$((pruned+1))
+    done
+    if [ -d "$BASE/.incomplete" ]; then
+        for dir in "$BASE/.incomplete"/*; do
+            [ -e "$dir" ] || [ -L "$dir" ] || continue
+            unlocked=1
+            prune_one_dir "$dir" "partial" && pruned=$((pruned+1))
+        done
+    fi
+    mapfile -t remaining < <(dated_snapshot_names)
+    if [ "$unlocked" -eq 1 ]; then
+        for name in "${remaining[@]:0:$keep}"; do
+            if ! snapshot_protect "$BASE/$name" +i; then
+                log "WARN: could not re-mark snapshot immutable: $BASE/$name"
+            fi
+        done
+    fi
+    log "retention: kept ${#remaining[@]} newest, pruned $pruned"
+}
+
+check_backup_space() {
+    local base="$1" prev_ref="$2" snapdir="$3" home="$4"
+    shift 4
+    local -a excludes=("$@")
+    local -a estimate_opts=(-a --checksum --stats --dry-run)
+    local free_kb min_mb margin_mb estimate_bytes required_kb est_out
+    free_kb="$(df -Pk "$base" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if ! [[ "${free_kb:-}" =~ ^[0-9]+$ ]]; then
+        fail_backup "Could not determine free space on $base"
+    fi
+    min_mb="${DUMPIT_MIN_FREE_MB:-1024}"
+    margin_mb="${DUMPIT_SPACE_MARGIN_MB:-512}"
+    if [ "$free_kb" -lt $((min_mb * 1024)) ]; then
+        fail_backup "Not enough free space on $base: need at least ${min_mb} MiB free, have $((free_kb / 1024)) MiB."
+    fi
+    [ -n "$prev_ref" ] && estimate_opts+=(--link-dest="$prev_ref")
+    if ! est_out="$(rsync "${estimate_opts[@]}" "${excludes[@]}" "$home/" "$snapdir" 2>&1)"; then
+        fail_backup "Could not estimate backup size on $base: $est_out"
+    fi
+    estimate_bytes="$(awk -F': ' '/^Total transferred file size:/ {gsub(/,/,"",$2); print $2+0}' <<<"$est_out")"
+    estimate_bytes="${estimate_bytes:-0}"
+    required_kb=$(( estimate_bytes / 1024 + margin_mb * 1024 ))
+    if [ "$required_kb" -gt "$free_kb" ]; then
+        fail_backup "Not enough free space on $base: backup needs about $((required_kb / 1024)) MiB (incl. ${margin_mb} MiB margin), have $((free_kb / 1024)) MiB."
+    fi
+}
+
+usage_main() {
+    cat <<'EOF'
+usage: dumpit [--new]           back up $HOME (interactive dialogs)
+       dumpit --cron            automatic backup, no prompts (daily cron)
+       dumpit --restore [...]   restore files from a snapshot
+       dumpit --restore --help  restore options
+       dumpit --doctor          check base, latest snapshot, partials, free space
+       dumpit --verify [SNAP]   verify snapshot files against sha256 manifest
+       dumpit --help            show this help
+
+  --new     choose a different backup base (saved to ~/.config/dumpit)
+  --cron    no prompts; uses saved base/excludes; skips cleanly if unmounted
+  --doctor  exits nonzero if the base is missing/unmounted, no snapshots,
+            or free space is under 1 GiB (DUMPIT_MIN_FREE_MB to override)
+  --verify  recompute hashes for SNAP (default newest) and fail on mismatch
+EOF
+}
+
+usage_restore() {
+    cat <<'EOF'
+usage: dumpit --restore [--from SNAP] [--pick PATH]... [--to DIR] [--apply] [--list]
+
+  --from SNAP   snapshot directory, or a name under the dump base
+                ("latest" = newest). Omit to choose one.
+  --pick PATH   file or directory inside the snapshot, relative to $HOME
+                (repeatable). Omit to choose in a file browser / on the tty.
+  --to DIR      destination (default: $HOME)
+  --apply       write the files; without it, preview only
+  --list        list available snapshots and exit
+EOF
+}
+
+MODE=backup
+FORCE_NEW=0
+VERIFY_SNAP=""
+HAS_RESTORE=0
+for _a in "$@"; do [ "$_a" = "--restore" ] && HAS_RESTORE=1; done
+if [ "$HAS_RESTORE" -eq 1 ]; then
+    MODE=restore
+else
+    mode_flag=""
+    for _a in "$@"; do
+        case "$_a" in
+            -h|--help|help) usage_main; exit 0 ;;
+            --new) FORCE_NEW=1 ;;
+            --doctor|--cron|--verify)
+                mode_name="${_a#--}"
+                if [ -n "$mode_flag" ] && [ "$mode_flag" != "$mode_name" ]; then
+                    echo "dumpit: conflicting options: --$mode_flag and $_a" >&2
+                    exit 2
+                fi
+                mode_flag="$mode_name" ;;
+            *)
+                if [ "$mode_flag" = verify ] && [ -z "$VERIFY_SNAP" ] && [[ "$_a" != -* ]]; then
+                    VERIFY_SNAP="$_a"
+                else
+                    echo "dumpit: unknown option: $_a" >&2
+                    usage_main >&2
+                    exit 2
+                fi
+                ;;
+        esac
+    done
+    if [ -n "$mode_flag" ]; then
+        if [ "$FORCE_NEW" -eq 1 ]; then
+            echo "dumpit: --new cannot be combined with --$mode_flag" >&2
+            exit 2
+        fi
+        MODE="$mode_flag"
+    fi
+fi
+
+if [ "$MODE" = restore ]; then
+    FROM="" TO="" APPLY=0 LIST=0
+    PICKS=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --restore) shift ;;
+            --from)    FROM="${2:-}"; shift 2 ;;
+            --to)      TO="${2:-}";   shift 2 ;;
+            --pick)    PICKS+=("${2:-}"); shift 2 ;;
+            --apply)   APPLY=1; shift ;;
+            --list)    LIST=1;  shift ;;
+            -h|--help) usage_restore; exit 0 ;;
+            *) echo "dumpit: unknown --restore option: $1" >&2
+               usage_restore >&2; exit 2 ;;
+        esac
+    done
+
+    BASE="$(configured_base)"
+
+    if [ "$LIST" -eq 1 ]; then
+        [ -n "$FROM" ] && BASE="$FROM"
+        [ -n "$BASE" ] || { echo "dumpit: no dump base known (config: $CONFIG)" >&2; exit 1; }
+        [ -d "$BASE" ] || { echo "dumpit: dump base not mounted or missing: $BASE" >&2; exit 1; }
+        snapshot_names || { echo "dumpit: cannot read dump base: $BASE" >&2; exit 1; }
+        exit 0
+    fi
+
+    # If the snapshot has to come from the base and the base isn't there,
+    # ask for it once. Deliberately not saved: ~/.config/dumpit belongs to
+    # the backup side.
+    need_base=0
+    if [ -z "$FROM" ]; then
+        need_base=1
+    else
+        case "$FROM" in /*) ;; *) need_base=1 ;; esac
+    fi
+    if [ "$need_base" -eq 1 ] && { [ -z "$BASE" ] || [ ! -d "$BASE" ]; }; then
+        if have_gui; then
+            BASE="$(zenity --file-selection --directory \
+                --title="  Restore — where are your dumps?" \
+                --filename="/media/$USER/" 2>/dev/null)" || exit 1
+        else
+            echo "Dump base not found${BASE:+: $BASE}"
+            cands=()
+            shopt -s nullglob
+            for d in /media/*/*/; do
+                found=0
+                for _x in "$d"20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/; do
+                    cands+=("${d%/}"); found=1; break
+                done
+                [ "$found" -eq 1 ] && continue
+                for d2 in "$d"*/; do
+                    for _x in "$d2"20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/; do
+                        cands+=("${d2%/}"); found=1; break
+                    done
+                    [ "$found" -eq 1 ] && break
+                done
+            done
+            shopt -u nullglob
+            if [ "${#cands[@]}" -gt 0 ]; then
+                echo "These look like they hold dumps:"
+                printf '  %s\n' "${cands[@]}"
+            fi
+            read -e -rp "Dump base directory: " BASE || exit 1
+        fi
+        [ -d "$BASE" ] || { echo "dumpit: not a directory: $BASE" >&2; exit 1; }
+    fi
+
+    # --- choose the snapshot -------------------------------------------
+    TMP="$(mktemp -d "${TMPDIR:-/tmp}/dumpit-restore.XXXXXX")"
+    trap 'rm -rf "$TMP"' EXIT
+
+    if [ -z "$FROM" ]; then
+        load_snapshots || { echo "dumpit: no snapshots in ${BASE:-?}" >&2; exit 1; }
+        if have_gui; then
+            if zenity --list --title="  Restore — choose snapshot" \
+                    --text="Newest first. Which dump do you want files from?" \
+                    --column="Snapshot" --width=420 --height=420 \
+                    "${SNAPS[@]}" 2>/dev/null > "$TMP/sel"; then
+                FROM="$(cat "$TMP/sel")"
+            fi
+        else
+            echo "Snapshots (newest first):"
+            idx=0
+            for s in "${SNAPS[@]:0:20}"; do
+                idx=$((idx+1)); printf '  %2d) %s\n' "$idx" "$s"
+            done
+            [ "${#SNAPS[@]}" -gt 20 ] && echo "  (… $(( ${#SNAPS[@]} - 20 )) more)"
+            read -rp "Snapshot name or number [1 = ${SNAPS[0]}]: " ans || true
+            if [ -z "$ans" ]; then
+                FROM="${SNAPS[0]}"
+            elif [[ "$ans" =~ ^[0-9]+$ ]] && [ "$ans" -ge 1 ] && [ "$ans" -le "${#SNAPS[@]}" ]; then
+                FROM="${SNAPS[$((ans-1))]}"
+            else
+                FROM="$ans"
+            fi
+        fi
+        [ -n "$FROM" ] || { echo "dumpit: no snapshot selected" >&2; exit 1; }
+    fi
+
+    if [ "$FROM" = "latest" ] || [ "$FROM" = "newest" ]; then
+        FROM="$(latest_snapshot_name)"
+        [ -n "$FROM" ] || { echo "dumpit: no snapshots in $BASE" >&2; exit 1; }
+    fi
+    case "$FROM" in
+        /*) SNAP="$FROM" ;;
+        *)  SNAP="${BASE:-}/$FROM" ;;
+    esac
+    [ -d "$SNAP" ] || { echo "dumpit: not a snapshot directory: $SNAP" >&2; exit 1; }
+    SNAP="$(cd "$SNAP" && pwd)"
+
+    # --- choose what to restore ---------------------------------------
+    norm_pick() {
+        local raw="$1" p
+        if [[ "$raw" == /* ]]; then
+            [[ "$raw" == "$SNAP"/* ]] || return 1
+            raw="${raw#"$SNAP"/}"
+        fi
+        p="${raw#./}"
+        p="${p#/}"
+        [ -n "$p" ] || return 1
+        case "/$p/" in */../*) return 1 ;; esac
+        [ -e "$SNAP/$p" ] || [ -L "$SNAP/$p" ] || return 1
+        printf '%s\n' "$p"
+    }
+
+    if [ "${#PICKS[@]}" -gt 0 ]; then
+        mapfile -t PICKS < <(for p in "${PICKS[@]}"; do
+            np="$(norm_pick "$p")" || { echo "dumpit: not in snapshot: $p" >&2; continue; }
+            printf '%s\n' "$np"
+        done)
+    elif have_gui; then
+        if zenity --file-selection --multiple --separator=$'\n' \
+                --title="  Restore — choose files or folders" \
+                --filename="$SNAP/" 2>/dev/null > "$TMP/sel"; then
+            mapfile -t RAW < "$TMP/sel"
+            for p in "${RAW[@]}"; do
+                np="$(norm_pick "$p")" && PICKS+=("$np")
+            done
+        fi
+    else
+        echo "Snapshot: $SNAP"
+        echo "Type paths relative to your home; blank line when done."
+        pushd "$SNAP" >/dev/null
+        while :; do
+            read -e -rp "Path to restore (blank = done): " p || break
+            [ -z "$p" ] && break
+            if np="$(norm_pick "$p")"; then PICKS+=("$np"); else echo "  not in snapshot: $p" >&2; fi
+        done
+        popd >/dev/null
+    fi
+    [ "${#PICKS[@]}" -gt 0 ] || { echo "dumpit: nothing selected" >&2; exit 1; }
+
+    # --- where to put it ----------------------------------------------
+    if [ -z "$TO" ]; then
+        if have_gui; then
+            TO="$(zenity --file-selection --directory \
+                --title="  Restore — where to put files?" \
+                --filename="$HOME/" 2>/dev/null)" || TO=""
+            [ -n "$TO" ] || { echo "dumpit: cancelled" >&2; exit 1; }
+        else
+            TO="$HOME"
+        fi
+    fi
+    case "$TO" in
+        /*) ;;
+        *) TO="$PWD/$TO" ;;
+    esac
+    TO="$(realpath -m "$TO")"
+    [ "$TO" != "/" ] || { echo "dumpit: refusing to restore into /" >&2; exit 1; }
+    [ "$TO" != "$SNAP" ] || { echo "dumpit: destination is the snapshot itself" >&2; exit 1; }
+    case "$TO/" in "$SNAP/"*) echo "dumpit: destination is inside the snapshot" >&2; exit 1 ;; esac
+
+    # --- preview -------------------------------------------------------
+    : > "$TMP/changes"
+    for p in "${PICKS[@]}"; do
+        if ! rsync -an -i -H -A -X --checksum --no-o --no-g --relative "$SNAP/./$p" "$TO/" \
+                >> "$TMP/changes" 2>> "$TMP/err"; then
+            echo "dumpit: could not preview $p:" >&2
+            cat "$TMP/err" >&2
+            exit 1
+        fi
+    done
+
+    read -r nnew nchg ndir nlnk < <(awk '
+        /^>f\+/ {n++; next}
+        /^>f/   {c++; next}
+        /^cd/   {d++; next}
+        /^cL/   {l++; next}
+        END     {printf "%d %d %d %d\n", n, c, d, l}' "$TMP/changes")
+    nall="$(grep -c . "$TMP/changes" || true)"
+
+    if [ "${nall:-0}" -eq 0 ]; then
+        log "restore preview: nothing to do — $TO already matches"
+        echo "Nothing to restore — destination already matches."
+        exit 0
+    fi
+
+    {
+        echo "Snapshot:   $SNAP"
+        echo "Restore to: $TO"
+        echo "New files: $nnew   Changed: $nchg   New dirs: $ndir   Symlinks: $nlnk"
+        echo
+        echo "Existing files that get replaced are first moved to:"
+        echo "  $LOGDIR/dumpit/restore-backups/<stamp>/"
+        echo
+        sed -n '1,100p' "$TMP/changes"
+        [ "$nall" -gt 100 ] && echo "… $(( nall - 100 )) more"
+    } > "$TMP/preview"
+
+    if [ "$APPLY" -eq 0 ] && [ ! -t 0 ] && ! have_gui; then
+        cat "$TMP/preview"
+        echo
+        echo "Preview only — nothing written. Re-run with --apply to restore."
+        exit 0
+    fi
+
+    if [ "$APPLY" -eq 0 ]; then
+        if ! ui_confirm_text "Restore — confirm" "$TMP/preview" "Restore" "Cancel"; then
+            echo "dumpit: cancelled"; exit 1
+        fi
+    fi
+
+    # --- apply ---------------------------------------------------------
+    BK="$LOGDIR/dumpit/restore-backups/$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$BK" "$TO"
+    failed=0
+    apply_restore() {
+        for p in "${PICKS[@]}"; do
+            if rsync -a -H -A -X --checksum --no-o --no-g --backup --backup-dir="$BK" --relative \
+                    "$SNAP/./$p" "$TO/" 2>&1 | tee -a "$LOGFILE"; then
+                log "restored: $p -> $TO/"
+            else
+                log "ERROR: restore failed: $p"
+                failed=1
+            fi
+        done
+    }
+    ui_progress_run "dumpit — restore" "Restoring to $TO..." apply_restore
+
+    if [ -n "$(ls -A "$BK" 2>/dev/null)" ]; then
+        log "replaced files saved under $BK"
+        echo "Replaced files saved under: $BK"
+    fi
+    if [ "$failed" -eq 0 ]; then
+        log "restore complete (${#PICKS[@]} picks) from $(basename "$SNAP")"
+        notify "Restore complete — $(basename "$SNAP")"
+        if have_gui; then
+            ui_info "Restore complete" "Restored ${#PICKS[@]} pick(s) from $(basename "$SNAP") to $TO"
+        else
+            echo "Done."
+        fi
+    else
+        notify "Restore finished with errors — see $LOGFILE"
+        ui_error "Restore finished with errors" "Some files could not be restored.\nSee $LOGFILE"
+        exit 1
+    fi
+    exit 0
+fi
+
+# ---------- verify mode -----------------------------------------------------
+if [ "$MODE" = verify ]; then
+    BASE="$(configured_base)"
+    if [ -z "$BASE" ]; then
+        echo "verify: no dump base configured ($CONFIG)" >&2
+        exit 1
+    fi
+    if [ ! -d "$BASE" ]; then
+        echo "verify: dump base not mounted or missing: $BASE" >&2
+        exit 1
+    fi
+    verify_snapshot "$VERIFY_SNAP"
+    exit $?
+fi
+
+# ---------- doctor mode -----------------------------------------------------
+if [ "$MODE" = doctor ]; then
+    BASE="$(configured_base)"
+    if [ -z "$BASE" ]; then
+        echo "doctor: no dump base configured ($CONFIG)" >&2
+        exit 1
+    fi
+    if ! base_is_mounted "$BASE"; then
+        echo "doctor: dump base not mounted or missing: $BASE" >&2
+        exit 1
+    fi
+    load_snapshots || { echo "doctor: no snapshots in $BASE" >&2; exit 1; }
+    problem=0
+    latest="${SNAPS[0]}"
+    echo "base:      $BASE"
+    echo "snapshots: ${#SNAPS[@]}"
+    echo "latest:    $latest"
+    day="${latest:0:10}"
+    if date -d "$day" +%s >/dev/null 2>&1; then
+        age=$(( ( $(date +%s) - $(date -d "$day" +%s) ) / 86400 ))
+        echo "age:       ${age} day(s)"
+        [ "$age" -gt 2 ] && echo "warn: latest snapshot is older than 2 days"
+    else
+        echo "warn: latest snapshot name is not a date: $latest"
+    fi
+    if [ -d "$BASE/.incomplete" ]; then
+        partial_count="$(find "$BASE/.incomplete" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)"
+        [ "$partial_count" -gt 0 ] && echo "warn: $partial_count incomplete partial snapshot(s) in $BASE/.incomplete"
+    fi
+    space="$(df -Pk "$BASE" 2>/dev/null | awk 'NR==2 {print $2, $3, $4, $5}')"
+    if read -r total_kb used_kb avail_kb pct <<< "$space" && [[ "${avail_kb:-}" =~ ^[0-9]+$ ]]; then
+        hum() { awk -v k="$1" 'BEGIN { if (k >= 1048576) printf "%.1f GiB", k/1048576; else printf "%.0f MiB", k/1024 }'; }
+        echo "free:      $(hum "$avail_kb") of $(hum "$total_kb") ($pct used)"
+        min_mb="${DUMPIT_MIN_FREE_MB:-1024}"
+        if [ "$avail_kb" -lt $((min_mb * 1024)) ]; then
+            echo "error: less than ${min_mb} MiB free on $BASE" >&2
+            problem=1
+        fi
+    else
+        echo "warn: could not read free space on $BASE"
+    fi
+    exit "$problem"
+fi
+
+# ================= backup mode =============================================
+# One backup at a time: a second run (cron over a slow manual run) skips.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCKFILE"
+    if ! flock -n 9; then
+        log "dumpit: already running — skipping"
+        exit 0
+    fi
+else
+    log "WARN: flock not found — continuing without a lock"
+fi
+
+# Cron mode uses the saved base and saved exclude choices, never prompts.
+# If the drive/base isn't mounted it logs one line and exits 0 (a skip, not
+# an error), matching kopia-snapshot's cron behaviour.
+if [ "$MODE" = cron ]; then
+    BASE="$(configured_base)"
+    if ! base_is_mounted "$BASE"; then
+        alert "Backup skipped — dump drive not mounted or missing: ${BASE:-no dump base configured}. Plug in the drive and run dumpit again."
+        exit 0
+    fi
+fi
+
+# --- 1. Detect mounted external drives ---
+mapfile -t DRIVES < <(lsblk -o MOUNTPOINT -rn | grep '^/media/' || true)
+
+if [ ${#DRIVES[@]} -eq 0 ]; then
+    fail_backup "No mounted external drive found. Plug in the drive and try again."
+fi
+
+# --- 2. Determine the base directory ---
+if [ "$MODE" != cron ]; then BASE=""; fi
+
+if [ -f "$CONFIG" ] && [ "$FORCE_NEW" -eq 0 ]; then
+    BASE="$(cat "$CONFIG")"
+    # Verify the saved base is still on a mounted drive
+    if ! base_is_mounted "$BASE"; then
+        BASE=""  # saved base not reachable, re-ask
+    fi
+fi
+
+if [ -z "$BASE" ] && [ "$MODE" != cron ]; then
+    # Ask where to put the dump
+    if have_gui; then
+        BASE="$(zenity --file-selection --directory --title="  Select backup location" --filename="${DRIVES[0]}/" 2>/dev/null)" || BASE=""
+    else
+        echo "Mounted drives:"
+        printf '  %s\n' "${DRIVES[@]}"
+        read -rp "Backup location: " BASE || BASE=""
+    fi
+    [ -n "$BASE" ] || fail_backup "No backup location selected."
+    echo "$BASE" > "$CONFIG"
+    log "Base set to: $BASE"
+fi
+
+# --- 3. Offer to change the base (only if not just set) ---
+if [ "$MODE" != cron ] && [ -f "$CONFIG" ] && [ "$FORCE_NEW" -eq 0 ] && [ "$(cat "$CONFIG")" = "$BASE" ]; then
+    if ui_confirm "Change dump directory?" "Dump to $BASE?
+
+No = keep this directory.
+Yes = choose a different one." "Keep" "Change" "Dump to $BASE? [Y/n] (n = change): "; then
+        CHANGE=0
+    else
+        CHANGE=1
+    fi
+    if [ "$CHANGE" -eq 1 ]; then
+        old_base="$BASE"
+        if have_gui; then
+            BASE="$(zenity --file-selection --directory --title="  Select new backup location" --filename="${BASE}/" 2>/dev/null)" || BASE="$old_base"
+        else
+            read -rp "New backup location: " BASE || BASE="$old_base"
+        fi
+        [ -n "$BASE" ] || BASE="$old_base"
+        echo "$BASE" > "$CONFIG"
+        if [ "$BASE" = "$old_base" ]; then
+            log "Base kept: $BASE"
+        else
+            log "Base changed to: $BASE"
+        fi
+    fi
+fi
+
+# --- 4. Ask what to exclude (cron reuses the last manual choices) ---
+EXCLUDES=()
+if [ "$MODE" = cron ]; then
+    if [ -f "$EXCLUDES_FILE" ]; then
+        while IFS= read -r e; do
+            [ -z "$e" ] && continue
+            [ "$e" = "--exclude=*.iso" ] && continue
+            EXCLUDES+=("$e")
+        done < "$EXCLUDES_FILE"
+    fi
+elif have_gui; then
+    CHOICES="$(zenity --list --checklist --title="  Exclude from backup" \
+        --text="Check what to exclude:" \
+        --column="Exclude" --column="Item" --separator="|" \
+        FALSE Music FALSE Downloads FALSE Documents FALSE Videos \
+        FALSE "ISO files" FALSE "Large files (>4GB)" 2>/dev/null)" || true
+    if [ -n "$CHOICES" ]; then
+        IFS='|' read -ra SELECTED <<< "$CHOICES"
+        for item in "${SELECTED[@]}"; do
+            case "$item" in
+                Music) EXCLUDES+=("--exclude=Music") ;;
+                Downloads) EXCLUDES+=("--exclude=Downloads") ;;
+                Documents) EXCLUDES+=("--exclude=Documents") ;;
+                Videos) EXCLUDES+=("--exclude=Videos") ;;
+                "ISO files") EXCLUDES+=("--exclude=*.iso") ;;
+                "Large files (>4GB)") EXCLUDES+=("--max-size=4G") ;;
+            esac
+        done
+    fi
+else
+    echo "Exclude from backup (y/n):"
+    for item in Music Downloads Documents Videos "ISO files" "Large files (>4GB)"; do
+        read -rp "  $item? " ans
+        [[ "$ans" == [yY]* ]] || continue
+        case "$item" in
+            Music) EXCLUDES+=("--exclude=Music") ;;
+            Downloads) EXCLUDES+=("--exclude=Downloads") ;;
+            Documents) EXCLUDES+=("--exclude=Documents") ;;
+            Videos) EXCLUDES+=("--exclude=Videos") ;;
+            "ISO files") EXCLUDES+=("--exclude=*.iso") ;;
+            "Large files (>4GB)") EXCLUDES+=("--max-size=4G") ;;
+        esac
+    done
+fi
+# Save manual choices so the daily cron run behaves the same way.
+if [ "$MODE" != cron ]; then
+    : > "$EXCLUDES_FILE"
+    for e in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
+        [ "$e" = "--exclude=*.iso" ] && continue
+        printf '%s\n' "$e" >> "$EXCLUDES_FILE"
+    done
+fi
+
+# --- 5. Default excludes (no asking) ---
+# Cache directories at any depth, dotted or not, any leading-case variant:
+# .cache, .Cache, cache, caches, Cache, Cache_Data, cache2, .caches-* ...
+EXCLUDES+=(--no-specials --exclude="lost+found" \
+    --exclude='.[Cc]ache*/' --exclude='[Cc]ache*/')
+
+# --- 6. Snapshot logic ---
+if ! mkdir -p "$BASE" 2>/dev/null; then
+    fail_backup "Could not create backup base: $BASE"
+fi
+
+today="$(date +%Y-%m-%d)"
+snap="$BASE/$today"
+if [ -d "$snap" ]; then
+    i=2
+    while [ -d "$BASE/$today-$i" ]; do i=$((i+1)); done
+    snap="$BASE/$today-$i"
+fi
+
+prev="$(ls -1d "$BASE"/*/ 2>/dev/null | sort | tail -n1 || true)"
+
+rsync_opts=(-a -H -A -X --stats --checksum)
+if [ -n "$prev" ]; then
+    rsync_opts+=(--link-dest="$prev")
+fi
+check_backup_space "$BASE" "$prev" "$snap" "$HOME" "${EXCLUDES[@]}"
+
+# Manual runs get a confirmation summary before anything is written.
+if [ "$MODE" != cron ]; then
+    summary="Back up: $HOME
+To: $snap
+
+Excludes: ${EXCLUDES[*]}"
+    if ! ui_confirm "dumpit — confirm backup" "$summary" "Start backup" "Cancel" "Start backup? [Y/n] "; then
+        log "Backup cancelled."
+        echo "Backup cancelled."
+        exit 1
+    fi
+fi
+
+# --- 7. Run rsync ---
+log "  Starting snapshot backup to $snap"
+log "  Excludes: ${EXCLUDES[*]}"
+notify "  Backup starting → $snap"
+
+stats_file="$(mktemp "${TMPDIR:-/tmp}/dumpit-stats.XXXXXX")"
+run_backup_rsync() {
+    rsync "${rsync_opts[@]}" "${EXCLUDES[@]}" "$HOME/" "$snap" 2>&1 |
+        tee -a "$LOGFILE" | tee "$stats_file"
+}
+if [ "$MODE" = cron ]; then
+    if run_backup_rsync; then backup_rc=0; else backup_rc=$?; fi
+else
+    if ui_progress_run "dumpit — backup" "Backing up to $snap..." run_backup_rsync; then
+        backup_rc=0
+    else
+        backup_rc=$?
+    fi
+fi
+if [ "$backup_rc" -ne 0 ]; then
+    log "ERROR: snapshot failed: $snap"
+    quarantine_snapshot "$snap" || true
+    rm -f "$stats_file"
+    if [ "$MODE" = cron ]; then
+        notify_critical "Backup failed — see $LOGFILE"
+    else
+        notify "Backup failed — see $LOGFILE"
+        ui_error "Backup failed" "Snapshot failed: $snap\nSee $LOGFILE"
+    fi
+    exit 1
+fi
+stats_summary="$(grep -E '^(Number of files|Number of created files|Number of regular files transferred|Total file size|Total bytes sent):' "$stats_file" 2>/dev/null || true)"
+rm -f "$stats_file"
+
+# --- 8. Manifest must succeed before the snapshot is accepted ---
+if ! write_manifest "$snap" "$(basename "$snap")"; then
+    log "ERROR: manifest failed — snapshot rejected: $snap"
+    quarantine_snapshot "$snap" || true
+    if [ "$MODE" = cron ]; then
+        notify_critical "Backup failed — manifest write failed"
+    else
+        notify "Backup failed — manifest write failed"
+    fi
+    ui_error "Backup failed" "Manifest write failed for $(basename "$snap"). See $LOGFILE"
+    exit 1
+fi
+
+# --- 9. Immutable snapshot, latest symlink, bootstrap copy, retention ---
+if snapshot_protect "$snap" +i; then
+    log "snapshot marked immutable: $snap"
+else
+    log "WARN: could not mark snapshot immutable: $snap"
+    notify "WARN: snapshot left mutable: $snap"
+fi
+
+ln -sfn "$(basename "$snap")" "$BASE/latest"
+
+bootstrap_dir="$BASE/.dumpit"
+self="$(script_self)"
+if [ -n "$self" ] && [ "$self" != "$bootstrap_dir/dumpit" ]; then
+    if mkdir -p "$bootstrap_dir" 2>/dev/null &&
+       cp -f "$self" "$bootstrap_dir/dumpit" 2>/dev/null; then
+        chmod +x "$bootstrap_dir/dumpit" 2>/dev/null || true
+        log "bootstrap copy saved: $bootstrap_dir/dumpit"
+    else
+        log "WARN: could not write bootstrap copy to $bootstrap_dir/dumpit"
+    fi
+fi
+
+prune_snapshots "$(basename "$snap")"
+
+log "✅ Snapshot created: $snap"
+notify "✅ Backup complete — $snap"
+if [ "$MODE" != cron ]; then
+    if have_gui; then
+        ui_info "Backup complete — $(basename "$snap")" "Snapshot: $snap"$'\n\n'"${stats_summary:-Backup finished.}"
+    else
+        printf 'Snapshot: %s\n' "$snap"
+        [ -n "$stats_summary" ] && printf '%s\n' "$stats_summary"
+    fi
+fi
+ensure_cron

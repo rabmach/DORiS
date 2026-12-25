@@ -350,6 +350,11 @@
       </action>
     </keybind>
     <!--END SCROT-->
+    <keybind key="C-S-d">
+      <action name="Execute">
+        <command>~/bin/dumpit --cron</command>
+      </action>
+    </keybind>
     <keybind key="C-S-t">
       <action name="Execute">
         <command>~/bin/doris-theme</command>

@@ -13,6 +13,7 @@
 ###
 ### Checks (hard unless noted):
 ###   * every shell script in the kit parses (bash -n)
+###   * dumpit passes its own restore/backup/cron/doctor selftest
 ###   * no hardcoded login-home paths (/home/<name>) - kit must be tokenized
 ###     ($var/home is allowed: anchored to a runtime variable, not baked)
 ###   * no ~/.local/share/icons|themes references in config/ (system-wide now)
@@ -226,16 +227,21 @@ if [[ -f config/weather_sh.rc ]]; then
         || soft "config/weather_sh.rc first field is not YOUR_OWM_API_KEY placeholder"
 fi
 
-# ── 12. runtime contracts in throwaway kit + HOME ────────────
-if [[ -x tools/runtime-selftest.sh ]]; then
-    if tools/runtime-selftest.sh >/dev/null 2>&1; then
-        say "  ok: runtime selftest"
-    else
-        hard "runtime selftest failed (run tools/runtime-selftest.sh for details)"
+# ── 12. test-suite contracts in throwaway kit + HOME ─────────
+run_kit_selftest() {
+    local label="$1" script="$2"; shift 2
+    if [[ ! -x "$script" ]]; then
+        hard "$script missing or not executable"
+        return
     fi
-else
-    hard "tools/runtime-selftest.sh missing or not executable"
-fi
+    if env "$@" "$script" >/dev/null 2>&1; then
+        say "  ok: $label"
+    else
+        hard "$label failed (run env $* $script for details)"
+    fi
+}
+run_kit_selftest "runtime selftest" tools/runtime-selftest.sh
+run_kit_selftest "dumpit selftest" tools/dumpit-selftest.sh DUMPIT="$PWD/bin/dumpit"
 
 # ── 13. optional live-disc static checks ─────────────────────
 if [[ -d live ]]; then
