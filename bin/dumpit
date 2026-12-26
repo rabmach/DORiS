@@ -185,6 +185,25 @@ alert() {
     fi
 }
 
+PENDING_SNAP=""
+MANIFEST_TMP=""
+MANIFEST_WORK=""
+
+on_interrupt() {
+    set +e
+    log "Interrupted — cleaning up"
+    [ -n "${MANIFEST_TMP:-}" ] && rm -f "$MANIFEST_TMP"
+    [ -n "${MANIFEST_WORK:-}" ] && rm -rf "$MANIFEST_WORK"
+    if [ -n "${PENDING_SNAP:-}" ] && [ -d "$PENDING_SNAP" ]; then
+        quarantine_snapshot "$PENDING_SNAP"
+        notify "Backup interrupted — snapshot quarantined"
+    else
+        notify "Backup interrupted"
+    fi
+    exit 130
+}
+trap on_interrupt INT TERM
+
 base_is_mounted() {
     local dir="${1:-${BASE:-}}"
     [ -n "$dir" ] && [ -d "$dir" ] || return 1
@@ -273,18 +292,32 @@ quarantine_snapshot() {
 
 write_manifest() {
     local snapdir="$1" name="$2"
-    local mdir tmp
+    local mdir tmp work workers rc=0
     mdir="$(dirname "$(manifest_path "$name")")"
     tmp="$mdir/.$name.sha256.tmp"
     mkdir -p "$mdir" 2>/dev/null || return 1
-    if ( cd "$snapdir" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum ) > "$tmp" 2>/dev/null; then
+    work="$(mktemp -d "${TMPDIR:-/tmp}/dumpit-manifest.XXXXXX")" || return 1
+    MANIFEST_TMP="$tmp"
+    MANIFEST_WORK="$work"
+    workers="${DUMPIT_MANIFEST_WORKERS:-$(nproc 2>/dev/null || echo 2)}"
+    case "$workers" in ''|*[!0-9]*) workers=2 ;; esac
+    [ "$workers" -ge 1 ] || workers=1
+    if ( cd "$snapdir" && find . -type f -print0 | sort -z |
+            xargs -0 -r -P "$workers" -n 200 \
+                bash -c 'out="$(mktemp "$1/m.XXXXXX")" || exit 1; shift; sha256sum "$@" > "$out"' \
+                _ "$work" ) &&
+       cat "$work"/m.* > "$tmp" 2>/dev/null; then
         mv -f "$tmp" "$(manifest_path "$name")"
         log "manifest written: $(manifest_path "$name")"
     else
-        rm -f "$tmp"
+        rc=1
         log "ERROR: could not write manifest for $name"
-        return 1
     fi
+    rm -f "$tmp"
+    rm -rf "$work"
+    MANIFEST_TMP=""
+    MANIFEST_WORK=""
+    return "$rc"
 }
 
 verify_snapshot() {
@@ -953,6 +986,7 @@ fi
 log "  Starting snapshot backup to $snap"
 log "  Excludes: ${EXCLUDES[*]}"
 notify "  Backup starting → $snap"
+PENDING_SNAP="$snap"
 
 stats_file="$(mktemp "${TMPDIR:-/tmp}/dumpit-stats.XXXXXX")"
 run_backup_rsync() {
@@ -971,6 +1005,7 @@ fi
 if [ "$backup_rc" -ne 0 ]; then
     log "ERROR: snapshot failed: $snap"
     quarantine_snapshot "$snap" || true
+    PENDING_SNAP=""
     rm -f "$stats_file"
     if [ "$MODE" = cron ]; then
         notify_critical "Backup failed — see $LOGFILE"
@@ -984,9 +1019,21 @@ stats_summary="$(grep -E '^(Number of files|Number of created files|Number of re
 rm -f "$stats_file"
 
 # --- 8. Manifest must succeed before the snapshot is accepted ---
-if ! write_manifest "$snap" "$(basename "$snap")"; then
+log "  Writing sha256 manifest (verifying snapshot files)..."
+if [ "$MODE" = cron ]; then
+    if write_manifest "$snap" "$(basename "$snap")"; then manifest_ok=1; else manifest_ok=0; fi
+else
+    if ui_progress_run "dumpit — verifying" "Hashing snapshot files for verification (can take a few minutes)..." \
+            write_manifest "$snap" "$(basename "$snap")"; then
+        manifest_ok=1
+    else
+        manifest_ok=0
+    fi
+fi
+if [ "$manifest_ok" -ne 1 ]; then
     log "ERROR: manifest failed — snapshot rejected: $snap"
     quarantine_snapshot "$snap" || true
+    PENDING_SNAP=""
     if [ "$MODE" = cron ]; then
         notify_critical "Backup failed — manifest write failed"
     else
@@ -1017,6 +1064,7 @@ if [ -n "$self" ] && [ "$self" != "$bootstrap_dir/dumpit" ]; then
         log "WARN: could not write bootstrap copy to $bootstrap_dir/dumpit"
     fi
 fi
+PENDING_SNAP=""
 
 prune_snapshots "$(basename "$snap")"
 

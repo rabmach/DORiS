@@ -511,6 +511,7 @@ check "manifest failure leaves no dated snapshot" [ -z "$(snapshot_dirs)" ]
 check "manifest failure leaves latest absent" [ ! -e "$BASE/latest" ]
 check "manifest failure quarantines snapshot" [ "$(find "$BASE/.incomplete" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)" -eq 1 ]
 check "manifest failure wrote no manifest" [ -z "$(find "$BASE/.dumpit/manifests" -type f -name '*.sha256' 2>/dev/null)" ]
+check "manifest failure leaves no temp files" [ -z "$(find "$BASE/.dumpit/manifests" -type f 2>/dev/null)" ]
 cleanup
 
 echo "backup: manifests + --verify catch corruption; checksum catches same-size/mtime edits"
@@ -519,6 +520,8 @@ out="$(run_backup --cron 2>&1)"; rc=$?
 snap="$(snapshot_dirs | head -1)"
 sname="$(basename "$snap")"
 check "manifest written" [ -s "$BASE/.dumpit/manifests/$sname.sha256" ]
+check "backup log announces manifest step" grep -q 'Writing sha256 manifest' <<<"$out"
+check "manifest leaves no temp file" [ -z "$(find "$BASE/.dumpit/manifests" -name '.*.tmp' 2>/dev/null)" ]
 out="$(run_verify "$sname" 2>&1)"; rc=$?
 check "verify clean snapshot exits 0" [ "$rc" -eq 0 ]
 printf 'corrupt\n' > "$snap/important.txt"
