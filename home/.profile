@@ -4,8 +4,8 @@
 # see /usr/share/doc/bash/examples/startup-files for examples.
 # the files are located in the bash-doc package.
 
-# Use the generic X11 VCL backend for LibreOffice (bypasses GTK3 placement bugs).
-export SAL_USE_VCLPLUGIN=gen
+# Use the GTK3 VCL backend so LibreOffice follows the DORiS GTK theme.
+export SAL_USE_VCLPLUGIN=gtk3
 
 # the default umask is set in /etc/profile; for setting the umask
 # for ssh logins, install and configure the libpam-umask package.

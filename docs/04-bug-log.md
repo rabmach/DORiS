@@ -730,3 +730,13 @@ delimiters (`//<ip>:`) before deciding a device already exists.
 **Fix:** Keep timezone handling offline per project rules: add a live-only TIMEZONE warning + copyable `sudo timedatectl set-timezone America/New_York` remedy at the bottom of the welcome; add `systemd-timesyncd` to `packages/core.list` and enable it in the live hook. Add the user theme-flip crontab block for `doris` as a demo nicety and prove cron/crontab/timezone-warning presence.
 
 **Proof:** Static gate checks welcome remedy, core.list timesyncd, hook enable/crontab lines; runtime proof asserts timesyncd enabled and cron active + theme-flip crontab; proof-selftest negative fixtures reject missing timezone warning/runtime markers.
+
+### BUG-031 — LibreOffice opened with fallback/light controls on a fresh DORiS user (2026-12-27)
+
+**Symptom:** On a fresh user (`brenda`), LibreOffice Calc/Writer showed generic light UI controls and warned that fallback UI controls were in use even though `libreoffice-gtk3` was installed.
+
+**Root cause:** `home/.profile` forced `SAL_USE_VCLPLUGIN=gen`, selecting the generic X11 VCL backend instead of GTK3. That bypassed the DORiS GTK theme entirely (`config/gtk-3.0/settings.ini`).
+
+**Fix:** Set `SAL_USE_VCLPLUGIN=gtk3` in `home/.profile`; `libreoffice-gtk3` is already in `packages/core.list`, so restored and live systems have the backend.
+
+**Proof:** Fresh user setup copies `home/.profile` to `~/`. The VCL selector is `gtk3` and the required package is present; re-run `./user-setup.sh` (or re-login) for an existing user to pick up the fixed profile.
