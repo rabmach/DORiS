@@ -2,6 +2,8 @@
 
 is a simple, reliable, and robust keyboard driven desktop for the Linux. It's Debian and Openbox, elegant and unobtrusive - easy to get there and easy to use; run the script and enjoy.
 
+# It's always best to clone DORiS and not rely on the live disc being the most up to date; also, DORiS is defininately a 'restoration' system and not at all a 'distribution'
+
 DORiS is a desktop restoration/installation system for **any amd64 machine** running Debian. It was initially a handy way for me to restore my own setup after a net-install, and it still is, but, being machine agnostic makes it a cool thing to share. Run it after a fresh net-install and there you go, sets up a performant Debian and Openbox general purpose desktop — keyboard-driven, hardened — from one kit. Everything the restore needs is vendored inside this repo, so it works offline: the system half needs `apt`, and per-user lockd setup additionally tries a verified upstream-age fetch (falling back to system age offline). I have been running the <a target="_blank" href="https://github.com/tycho-kirchner/fastcompmgr" title="fastcompmgr">fastcompmgr</a> compositor for some years and it's been great so it's included in DORiS run from ~/bin.
 
 ![The DORiS desktop](docs/images/doris1.jpg)
