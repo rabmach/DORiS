@@ -153,7 +153,7 @@ aliases, scheduled jobs, credential chores.
 - DNS: auto-detected (trusted router or encrypted DoT)
 - Welcome screen: generated from the kit, never rots
 - 191 curated packages: email, media, dev, monitoring, fonts, themes
-- Keybinds: Win+K (KeePassXC), Win+T (terminal), Win+N (music),
+- Keybinds: Win+K (KeePassXC), Win+T / Win+Return (terminal), Win+N (music),
   Win+F (Thunar), and more
 - Docs: decision journal, bug log, this path — all in the repo
 

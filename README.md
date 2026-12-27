@@ -207,6 +207,11 @@ also lists the one-time credential chores that you may ignore completely:
 * **`~/bin/nbp`** needs a gpg secret key set as your default (nbp encrypts to
   your default secret key automatically — no key name hardcoded anymore).
 
+The Openbox menu is honest about unconfigured apps: **Pianobar (configure login)**
+and **Weather (set API key)** stay visible, with the setup reminder right in the
+label. **Win+T** opens a terminal, and **Win+Return** does the same for people
+who came up on other desktops. The date pipemenu is labeled **Time & Date**.
+
 ## Theme flip
 
 **Ctrl+Shift+T** (or right-click menu → "looker", right beneath Pianobar)

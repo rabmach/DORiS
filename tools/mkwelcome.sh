@@ -100,6 +100,7 @@ if [[ -f "$RC" ]] && command -v python3 >/dev/null 2>&1; then
         [W-k]="keepassxc"
         [W-p]="pianobar, control-pianobar.sh p"
         [W-t]="x-terminal-emulator, alacritty"
+        [W-Return]="x-terminal-emulator, alacritty (alternate terminal)"
         [W-o]="obr, reconfig and restart openbox"
         [W-q]="rec, record to flac"
         [W-u]="weather, set it up first"

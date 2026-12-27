@@ -350,11 +350,14 @@
       </action>
     </keybind>
     <!--END SCROT-->
+    <!-- dumpit was removed from DORiS on 2026-12-27 for a rewrite and will return.
+         Restore this binding when dumpit is back in the kit.
     <keybind key="C-S-d">
       <action name="Execute">
-        <command>~/bin/dumpit --cron</command>
+        <command>~/bin/dumpit &#45;&#45;cron</command>
       </action>
     </keybind>
+    -->
     <keybind key="C-S-t">
       <action name="Execute">
         <command>~/bin/doris-theme</command>
@@ -524,6 +527,12 @@
       </action>
     </keybind>
     <keybind key="W-t">
+      <action name="Execute">
+        <name>terminal</name>
+        <command>x-terminal-emulator</command>
+      </action>
+    </keybind>
+    <keybind key="W-Return">
       <action name="Execute">
         <name>terminal</name>
         <command>x-terminal-emulator</command>

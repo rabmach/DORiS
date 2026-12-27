@@ -615,3 +615,13 @@ plus a fresh capture/scrub.
 **Alternatives considered:** Static `nameserver 9.9.9.9` always (rejected: overrides local/router DNS unnecessarily); geo-IP API at boot (rejected: cloud/privacy dependency); blacklisting `nouveau` to hide a harmless hybrid-GPU probe message (rejected: breaks pure-NVIDIA machines); build-host timezone (rejected: non-portable).
 
 **Compromise / cost:** Public DNS fallback is a live-only fallback, not installed-system policy. Timezone requires one manual command per live session when not UTC. The theme flip runs at local 16:44/06:34 only if the session is still up then.
+
+### D29 — dumpit pauses for a rewrite; menu labels and Win+Return (2026-12-27)
+
+**Decision:** Remove dumpit from DORiS on 2026-12-27 for a rewrite; it will return. Local copies stay in `~/bin` for now. The `C-S-d` dumpit binding stays in `config/openbox/rc.xml` but is commented out until dumpit returns. Add `W-Return` as an alternate terminal binding beside `W-t`. Relabel the Openbox menu: `Forward` becomes `Time & Date`, `Pianobar` becomes `Pianobar (configure login)`, and `Weather` becomes `Weather (set API key)`.
+
+**Why:** dumpit is mid-rewrite and should not hold the kit selftest or a fresh restore hostage while it is unstable; the commented keybind preserves the intended binding for its return. Win+Return is a familiar alternate terminal chord, while Win+T remains DORiS's own. The labels tell the truth about unconfigured credentials without hiding two best-of-breed apps or leaving dead-click surprises. "Forward" was a private pun; Time & Date says what the date-menu actually is.
+
+**Alternatives considered:** Leaving dumpit in while broken (rejected: red kit selftest/restore friction); deleting the C-S-d binding outright (rejected: comment preserves return path); hiding Weather/Pianobar from the menu (rejected: labels keep them discoverable); moving scripts to `/usr/local/bin` (rejected: DORiS restores per-user `~/bin`); adding an Adwaita theme (declined: Nord/Gruvbox curation and taste).
+
+**Compromise / cost:** Fresh restores have no dumpit until the rewrite returns; Win+T and Win+Return are duplicate terminal bindings in XML; menu labels are slightly longer.

@@ -13,7 +13,6 @@
 ###
 ### Checks (hard unless noted):
 ###   * every shell script in the kit parses (bash -n)
-###   * dumpit passes its own restore/backup/cron/doctor selftest
 ###   * no hardcoded login-home paths (/home/<name>) - kit must be tokenized
 ###     ($var/home is allowed: anchored to a runtime variable, not baked)
 ###   * no ~/.local/share/icons|themes references in config/ (system-wide now)
@@ -241,7 +240,6 @@ run_kit_selftest() {
     fi
 }
 run_kit_selftest "runtime selftest" tools/runtime-selftest.sh
-run_kit_selftest "dumpit selftest" tools/dumpit-selftest.sh DUMPIT="$PWD/bin/dumpit"
 
 # ── 13. optional live-disc static checks ─────────────────────
 if [[ -d live ]]; then

@@ -39,7 +39,7 @@
 		</item>
 </menu>
 
-<menu id="pianobar" label="Pianobar" icon="/usr/share/icons/kora/panel/16/banshee-panel.svg">
+<menu id="pianobar" label="Pianobar (configure login)" icon="/usr/share/icons/kora/panel/16/banshee-panel.svg">
   <item label="Play" icon="/usr/share/icons/kora/actions/16/media-play.svg">
       <action name="Execute">
 <command>~/.config/pianobar/control-pianobar.sh p</command>
@@ -92,7 +92,7 @@
 <!--
  <menu icon="/usr/share/icons/kora/apps/scalable/7596_iexplore.0.svg"  execute="~/bin/procinfo.pl" id="proc-menu" label="Processes"/>
 -->
-   <menu icon="/usr/share/icons/kora/places/symbolic/document-open-recent.svg"  execute="~/bin/datemenu.py" id="date-menu" label="Forward"/>
+   <menu icon="/usr/share/icons/kora/places/symbolic/document-open-recent.svg"  execute="~/bin/datemenu.py" id="date-menu" label="Time &amp; Date"/>
    <!--
   <menu icon="/usr/share/icons/kora/status/scalable/face-cool.svg"  execute="~/bin/recent.sh" id="recent" label="Recent"/> 
 -->
@@ -101,7 +101,7 @@
 -->
  <!-- end scripts -->
 <!-- weather pipemenu -->
-<menu id="weather" label="Weather" icon="/usr/share/icons/kora/apps/scalable/com.github.bitseater.weather.svg" execute="~/bin/weather.sh -o" />
+<menu id="weather" label="Weather (set API key)" icon="/usr/share/icons/kora/apps/scalable/com.github.bitseater.weather.svg" execute="~/bin/weather.sh -o" />
 <!-- end weather pipemenu -->
 
 <menu icon="/usr/share/icons/kora/emblems/scalable/emblem-dropbox-app.svg"   execute="~/.config/openbox/show_ob_keybindings.py" id="showkeys" label="Keybindings"/>
