@@ -4,6 +4,8 @@ is a simple, reliable, and robust keyboard driven desktop for the Linux. It's De
 
 ### It's always best to clone DORiS and not rely on the live disc being the most up to date; also, DORiS is definitely a 'restoration' system and not at all a 'distribution'
 
+> **Releases:** current is **v2.4 — n00btastic**. Older kit release tags were pruned to keep the repo tight; new live disc, as well. Past cloners can still pull updates.
+
 DORiS is a desktop restoration/installation system for **any amd64 machine** running Debian. It was initially a handy way for me to restore my own setup after a net-install, and it still is, but, being machine agnostic makes it a cool thing to share. Run it after a fresh net-install and there you go, sets up a performant Debian and Openbox general purpose desktop — keyboard-driven, hardened — from one kit. Everything the restore needs is vendored inside this repo, so it works offline: the system half needs `apt`, and per-user lockd setup additionally tries a verified upstream-age fetch (falling back to system age offline). I have been running the <a target="_blank" href="https://github.com/tycho-kirchner/fastcompmgr" title="fastcompmgr">fastcompmgr</a> compositor for some years and it's been great so it's included in DORiS run from ~/bin.
 
 I used to insist that DORiS was for experienced users that wanted to 'restore & go', and it still is. It's also for a new user to the Linux (Debian, obviously) that doesn't want to have any struggle because it's a long running desktop paradigm that simply works, as in, there's really nothing to configure, no struggle. You can, of course, play around and go the DE route with that set of niceties and frustrations, or run through the plethora of other WM (window managers), nobody is stopping you at all and sometimes that's a pretty cool journey. It's a simple and light desktop as well that is eminently scalable landing you with 1500 packages that have you working/playing from the get go. I cannot stress enough that DORiS is keyboard driven - see the handykeys.odt file in your /home/$USER directory, or read the welcome message after logging in.
@@ -13,9 +15,13 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 
 ![Nord Desktop](docs/images/desktop.jpg)
 
-> **Releases:** current is **v2.4 — n00btastic**. Older kit release tags were pruned to keep the repo tight; new live disc, as well. Past cloners can still pull updates.
 
-![updated menu](docs/images/2026-12-28_175x286_19:50:11.jpg)
+## DORiS screenshots from 29 dec 26, Flammarion wallpaper added to Pictures/backgrounds
+
+![updated menu](docs/images/menu-and.jpg)
+
+![right-click](docs/images/right-click.jpg)
+
 
 
 ## Try it without installing: the optional live disc
