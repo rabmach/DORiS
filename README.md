@@ -13,7 +13,7 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 
 ![Nord Desktop](docs/images/desktop.jpg)
 
-> **Releases:** current is **v2.3 — Ensurability**. Older kit release tags were pruned to keep the repo tight; the live disc release remains. Past cloners can still pull updates.
+> **Releases:** current is **v2.4 — n00btastic**. Older kit release tags were pruned to keep the repo tight; new live disc, as well. Past cloners can still pull updates.
 
 ![updated menu](docs/images/2026-12-28_175x286_19:50:11.jpg)
 
