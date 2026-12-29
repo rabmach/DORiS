@@ -8,7 +8,7 @@
 
          <!--end obamenu for the application goodness -->
  <!--Scrot Menu-->
-<menu id="scrot" label="Scrot" icon="/usr/share/icons/kora/apps/scalable/screenie.svg">
+<menu id="scrot" label="Screenshot" icon="/usr/share/icons/kora/apps/scalable/screenie.svg">
       <item label="click and done" icon="/usr/share/icons/kora/apps/scalable/kscreensaver.svg">
 		<action name="Execute">
 		<execute>
@@ -38,8 +38,8 @@
 		</action>
 		</item>
 </menu>
-
-<menu id="pianobar" label="Pianobar (configure login)" icon="/usr/share/icons/kora/panel/16/banshee-panel.svg">
+<!-- pianobar - uncomment and configure ~/.config/pianobar/config, then reconfigure openbox so it appears
+<menu id="pianobar" label="Pianobar" icon="/usr/share/icons/kora/panel/16/banshee-panel.svg">
   <item label="Play" icon="/usr/share/icons/kora/actions/16/media-play.svg">
       <action name="Execute">
 <command>~/.config/pianobar/control-pianobar.sh p</command>
@@ -81,11 +81,38 @@
       </action>
    </item>
    </menu>
-    <item label="looker" icon="/usr/share/icons/kora/panel/16/colorimeter-colorhug-symbolic.svg">
+   -->
+    <item label="Theme" icon="/usr/share/icons/kora/panel/16/colorimeter-colorhug-symbolic.svg">
 		 <action name="Execute">
         <command>~/bin/doris-theme</command>
          </action>
     </item>
+
+<separator />
+
+    <item label="Terminal" icon="/usr/share/icons/kora/apps/scalable/Alacritty.svg">
+      <action name="Execute">
+<command>x-terminal-emulator</command>
+      </action>
+   </item>
+    <item label="Editor" icon="/usr/share/icons/kora/apps/scalable/sublime.svg">
+      <action name="Execute">
+<command>/usr/bin/subl</command>
+      </action>
+   </item>
+       <item label="Firefox" icon="/usr/share/icons/kora/apps/scalable/firefox.svg">
+      <action name="Execute">
+<command>/usr/bin/firefox --no-remote</command>
+      </action>
+   </item>
+    <item label="eMail" icon="/usr/share/icons/kora/apps/scalable/claws-mail.svg">
+      <action name="Execute">
+<command>/usr/bin/claws-mail</command>
+      </action>
+   </item>
+
+<separator />
+
 
 <!-- end scrot menu -->
 <!-- scripts-->
@@ -100,12 +127,12 @@
    <menu icon="/usr/share/icons/kora/apps/scalable/7kaa.svg"  execute="~/bin/places-pipemenu" id="places" label="~/"/> 
 -->
  <!-- end scripts -->
-<!-- weather pipemenu -->
-<menu id="weather" label="Weather (set API key)" icon="/usr/share/icons/kora/apps/scalable/com.github.bitseater.weather.svg" execute="~/bin/weather.sh -o" />
-<!-- end weather pipemenu -->
+<!-- weather pipemenu - uncomment and configure in ~/.config/weather_sh.rc, then reconfigure openbox so it appears
+<menu id="weather" label="Weather" icon="/usr/share/icons/kora/apps/scalable/com.github.bitseater.weather.svg" execute="~/bin/weather.sh -o" />
+end weather pipemenu -->
 
 <menu icon="/usr/share/icons/kora/emblems/scalable/emblem-dropbox-app.svg"   execute="~/.config/openbox/show_ob_keybindings.py" id="showkeys" label="Keybindings"/>
-<seperator/>
+
 
         <!-- character menu -->
 <menu id="character map" label="Characters" icon="/usr/share/icons/kora/emblems/symbolic/emblem-default-symbolic.svg">
