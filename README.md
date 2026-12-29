@@ -19,9 +19,11 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 ## DORiS screenshots from 29 dec 26, Flammarion wallpaper added to Pictures/backgrounds
 
 ![updated menu](docs/images/menu-and.jpg)
+*Updated menu - direct to handy apps*
+
 
 ![right-click](docs/images/right-click.jpg)
-
+*Some right-click action in Thunar*
 
 
 ## Try it without installing: the optional live disc
