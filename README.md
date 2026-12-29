@@ -15,6 +15,8 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 
 > **Releases:** current is **v2.3 — Ensurability**. Older kit release tags were pruned to keep the repo tight; the live disc release remains. Past cloners can still pull updates.
 
+![updated menu](docs/images/2026-12-28_175x286_19:50:11.jpg)
+
 
 ## Try it without installing: the optional live disc
 
