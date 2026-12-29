@@ -16,14 +16,14 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 ![Nord Desktop](docs/images/desktop.jpg)
 
 
-## DORiS screenshots from 29 dec 26, Flammarion wallpaper added to Pictures/backgrounds
+### DORiS screenshots from 29 dec 26
 
 ![updated menu](docs/images/menu-and.jpg)
-*Updated menu - direct to handy apps*
+*Updated menu - direct to handy apps and minus my weirdness - Flammarion (crop'd) wallpaper added to Pictures/backgrounds*
 
 
 ![right-click](docs/images/right-click.jpg)
-*Some right-click action in Thunar*
+*Some right-click action in Thunar, uca.xml is custom in DORiS and includes additional Nautilus Scripts*
 
 
 ## Try it without installing: the optional live disc
