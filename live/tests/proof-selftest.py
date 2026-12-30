@@ -23,7 +23,7 @@ PROOF_CHECK = os.path.join(HERE, "proof-check.py")
 
 
 def make_image(path: str, lines: list[tuple[int, str]]) -> None:
-    cmd = ["convert", "-size", "800x1000", "xc:black", "-fill", "white",
+    cmd = ["convert", "-size", "800x1100", "xc:black", "-fill", "white",
            "-font", FONT, "-pointsize", "22"]
     for y, text in lines:
         cmd += ["-annotate", f"+40+{y}", text]
@@ -87,6 +87,7 @@ def make_fixture(root: str, *, blurb: str = contract.BLURB,
             (830, "DNSFB"),
             (880, "NTP"),
             (930, "THEMECRON"),
+            (980, "DNSOK"),
         ]
     for mode in ("bios", "uefi"):
         d = os.path.join(root, mode)
@@ -146,7 +147,7 @@ def make_iso_fixture(work: str, name: str, *, extra_tree: str | None = None,
         "etc/passwd": "root:x:0:0:root:/root:/bin/bash\ndoris:x:1000:1000:DORiS:/home/doris:/bin/bash\n",
         "etc/sudoers.d/doris": "doris ALL=(ALL) NOPASSWD:ALL\n",
         "etc/NetworkManager/conf.d/00-doris-live-dns.conf": "[main]\ndns=default\nrc-manager=file\n",
-        "etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback": "#!/bin/sh\nprintf 'nameserver 9.9.9.9\\n'\n",
+        "etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback": "#!/bin/sh\n# ip -4 route show default\nprintf 'nameserver 9.9.9.9\\n'\n",
         "home/doris/.profile": "if [ -z \"${DISPLAY}\" ] && [ \"$(tty)\" = \"/dev/tty1\" ]; then startx; fi\n",
         "home/doris/.config/doris/welcome.txt": "welcome back to your DORiS desktop.\nLIVE TRY-IT SESSION - RAM-only, nothing here persists after reboot.\nLive hardening: default-deny nftables, journald caps, DORiS sysctls, loginfetch.\nTIMEZONE - this live session starts in UTC. Set yours with: sudo timedatectl set-timezone America/New_York\nLater, bitches!\n",
         "home/doris/.config/openbox/rc.xml": "<command>/home/doris/bin/doris-theme</command>\n",

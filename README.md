@@ -4,7 +4,7 @@ is a simple, reliable, and robust keyboard driven desktop for the Linux. It's De
 
 ### It's always best to clone DORiS and not rely on the live disc being the most up to date; also, DORiS is definitely a 'restoration' system and not at all a 'distribution'
 
-> **Releases:** current is **v2.4 — n00btastic**. Older kit release tags were pruned to keep the repo tight; new live disc, as well. Past cloners can still pull updates.
+> **Releases:** current is **v2.5 — DORiS Live**. Older kit release tags were pruned to keep the repo tight; new live disc, as well. Past cloners can still pull updates.
 
 DORiS is a desktop restoration/installation system for **any amd64 machine** running Debian. It was initially a handy way for me to restore my own setup after a net-install, and it still is, but, being machine agnostic makes it a cool thing to share. Run it after a fresh net-install and there you go, sets up a performant Debian and Openbox general purpose desktop — keyboard-driven, hardened — from one kit. Everything the restore needs is vendored inside this repo, so it works offline: the system half needs `apt`, and per-user lockd setup additionally tries a verified upstream-age fetch (falling back to system age offline). I have been running the <a target="_blank" href="https://github.com/tycho-kirchner/fastcompmgr" title="fastcompmgr">fastcompmgr</a> compositor for some years and it's been great so it's included in DORiS run from ~/bin.
 
@@ -30,10 +30,11 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 
 DORiS also has an optional ephemeral **live try-it disc** built from the same kit: boot it on amd64 hardware or in QEMU, land in the real DORiS Openbox desktop as `doris` (auto-login, passwordless sudo), look around, and reboot — nothing persists. It is **not** an installer and never replaces `restore.sh` / `user-setup.sh` as the way to build a permanent DORiS machine.
 
-[Grab it](https://github.com/rabmach/DORiS/releases/download/live-20261224/DORiS-Live-Dec2026.iso), burn it, boot and go.
+[Grab it](https://github.com/rabmach/DORiS/releases/download/v2.5/DORiS-Digs-Live.iso), burn it, boot and go.
 
 ```sh
 sudo ./live/build.sh --clean     # needs network/apt; output: live/output/doris-live-trixie-YYYYMMDD.iso
+sudo ./live/build.sh --clean --name DORiS-Live-mybuild   # custom output name: live/output/DORiS-Live-mybuild.iso
 # boot the ISO in QEMU/BIOS+UEFI, or write it to a USB stick:
 #   sudo dd if=live/output/doris-live-trixie-YYYYMMDD.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```

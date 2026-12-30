@@ -92,6 +92,12 @@ cat > "$BIN/chroot" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
+cat > "$BIN/ip" <<'EOF'
+#!/bin/sh
+if [ -n "${FAKE_IP_GATEWAY:-}" ]; then
+    printf 'default via %s dev eth0\n' "$FAKE_IP_GATEWAY"
+fi
+EOF
 cat > "$BIN/date" <<'EOF'
 #!/bin/sh
 case "${1:-}" in
@@ -100,7 +106,7 @@ case "${1:-}" in
     *) exec /bin/date "$@" ;;
 esac
 EOF
-chmod +x "$BIN/dpkg" "$BIN/lb" "$BIN/date" "$BIN/chroot"
+chmod +x "$BIN/dpkg" "$BIN/lb" "$BIN/date" "$BIN/chroot" "$BIN/ip"
 
 echo 'old-one' > "$FIX/output/doris-live-trixie-20261223.iso"
 
@@ -115,6 +121,14 @@ run_build() {
 
 run_build 1
 run_build 2
+
+if ! sudo -n env PATH="$BIN:$PATH" bash "$FIX/build.sh" --clean --name MyLive >"$WORK/build-named.log" 2>&1; then
+    echo "  HARD: build.sh --name failed:" >&2
+    cat "$WORK/build-named.log" >&2
+    exit 1
+fi
+[[ -f "$FIX/output/MyLive.iso" ]] || { echo "  HARD: --name did not produce MyLive.iso" >&2; exit 1; }
+echo "  ok: build.sh --name writes named output"
 
 found_old=0
 found_new=0
@@ -178,14 +192,42 @@ if grep -rIqE 'BEGIN (OPENSSH|RSA|EC|PGP) PRIVATE KEY|api_key=|token=|secret=|/h
     echo "  HARD: overlay contains credentials/private keys/developer paths" >&2
     exit 1
 fi
+dns_script="$FIX/config/includes.chroot/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback"
+run_dns_fallback() {
+    local file="$1" gateway="${2:-}"
+    PATH="$BIN:$PATH" DORIS_RESOLV_CONF="$file" FAKE_IP_GATEWAY="$gateway" \
+        sh "$dns_script" eth0 up
+}
+
 t="$WORK/resolv.test"
 : > "$t"
-DORIS_RESOLV_CONF="$t" sh "$FIX/config/includes.chroot/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback" eth0 up
-grep -qx 'nameserver 9.9.9.9' "$t" || { echo "  HARD: DNS fallback did not add 9.9.9.9" >&2; exit 1; }
+run_dns_fallback "$t" 192.168.1.1
+[[ "$(sed -n '1p' "$t")" == "nameserver 192.168.1.1" ]] \
+    || { echo "  HARD: DNS fallback did not put gateway first" >&2; exit 1; }
+[[ "$(sed -n '2p' "$t")" == "nameserver 9.9.9.9" ]] \
+    || { echo "  HARD: DNS fallback missing public secondary" >&2; exit 1; }
+grep -qF '# doris-live-dns-fallback' "$t" \
+    || { echo "  HARD: DNS fallback missing marker" >&2; exit 1; }
+
 printf 'nameserver 1.2.3.4\n' > "$t"
-DORIS_RESOLV_CONF="$t" sh "$FIX/config/includes.chroot/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback" eth0 up
-[[ "$(cat "$t")" == "nameserver 1.2.3.4" ]] || { echo "  HARD: DNS fallback overwrote DHCP resolver" >&2; exit 1; }
-echo "  ok: live DNS fallback adds 9.9.9.9 only when resolver is empty"
+run_dns_fallback "$t" 192.168.1.1
+[[ "$(cat "$t")" == "nameserver 1.2.3.4" ]] \
+    || { echo "  HARD: DNS fallback overwrote DHCP resolver" >&2; exit 1; }
+
+printf 'nameserver 9.9.9.9\n# doris-live-dns-fallback\n' > "$t"
+run_dns_fallback "$t" 192.168.1.1
+[[ "$(sed -n '1p' "$t")" == "nameserver 192.168.1.1" ]] \
+    || { echo "  HARD: DNS fallback did not upgrade stale public-only fallback" >&2; exit 1; }
+[[ "$(grep -c '^nameserver 9.9.9.9$' "$t")" -eq 1 ]] \
+    || { echo "  HARD: DNS fallback duplicated public fallback" >&2; exit 1; }
+
+: > "$t"
+run_dns_fallback "$t" ""
+[[ "$(sed -n '1p' "$t")" == "nameserver 9.9.9.9" ]] \
+    || { echo "  HARD: DNS fallback missing public-only branch" >&2; exit 1; }
+grep -qF '# doris-live-dns-fallback' "$t" \
+    || { echo "  HARD: public-only fallback missing marker" >&2; exit 1; }
+echo "  ok: live DNS fallback prefers gateway, preserves DHCP, upgrades stale fallback, falls back to 9.9.9.9"
 echo "  ok: live hardening files installed into overlay"
 echo "  ok: overlay secret/developer-path scan clean"
 echo "  ok: desktop overlay baked tokens, welcome, executable bits, no backups, no developer session state"

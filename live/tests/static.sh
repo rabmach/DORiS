@@ -169,7 +169,6 @@ assert_has config/network/00-doris-live-dns.conf '^dns=default$' "live DNS confi
 assert_has config/network/00-doris-live-dns.conf '^rc-manager=file$' "live DNS config rc-manager=file"
 assert_has build.sh 'config/network/00-doris-live-dns\.conf' "overlay installs live DNS config"
 [[ -x config/network/90-doris-live-dns-fallback ]] && ok "live DNS fallback script authored/executable" || hard "missing/inexecutable live DNS fallback"
-assert_has config/network/90-doris-live-dns-fallback 'nameserver 9\.9\.9\.9' "live DNS fallback uses 9.9.9.9"
 assert_has build.sh '90-doris-live-dns-fallback' "overlay installs DNS fallback dispatcher"
 assert_has config/hooks/live/0300-live-hardening.chroot 'update-alternatives --install /usr/bin/x-file-manager x-file-manager /usr/bin/thunar 210' "hardening hook sets x-file-manager -> thunar"
 assert_has config/hooks/live/0300-live-hardening.chroot 'update-alternatives --install /usr/bin/x-text-editor x-text-editor /opt/sublime_text/sublime_text 210' "hardening hook sets x-text-editor -> sublime_text"
@@ -177,6 +176,9 @@ for pkg in dbus-user-session systemd-timesyncd cron; do
     grep -qx "$pkg" ../packages/core.list && ok "core.list includes $pkg" || hard "core.list missing $pkg"
 done
 assert_has config/network/90-doris-live-dns-fallback 'nameserver 9\.9\.9\.9' "live DNS fallback uses 9.9.9.9"
+assert_has config/network/90-doris-live-dns-fallback 'route show default' "live DNS fallback reads default gateway"
+assert_has config/network/90-doris-live-dns-fallback 'doris-live-dns-fallback' "live DNS fallback marks its own file"
+sh -n config/network/90-doris-live-dns-fallback && ok "syntax config/network/90-doris-live-dns-fallback" || hard "syntax config/network/90-doris-live-dns-fallback"
 assert_has config/hooks/live/0300-live-hardening.chroot 'systemd-timesyncd\.service' "hardening hook enables systemd-timesyncd"
 assert_has config/hooks/live/0300-live-hardening.chroot 'crontab -u doris' "hardening hook installs live theme cron"
 assert_has config/hooks/live/0300-live-hardening.chroot 'doris-theme-flip' "hardening hook writes theme-flip crontab"

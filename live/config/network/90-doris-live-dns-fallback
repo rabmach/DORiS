@@ -1,18 +1,72 @@
 #!/bin/sh
 # 2026 machiner opencode
-# Live disc DNS fallback: if NetworkManager/DHCP left /etc/resolv.conf with
-# no nameserver, prefer the default gateway (usually the router resolver),
-# then add 9.9.9.9 as a public fallback so the try-it desktop has DNS.
+# Live disc DNS fallback: when NetworkManager/DHCP leaves /etc/resolv.conf
+# without a nameserver, prefer the IPv4 default gateway (router resolver),
+# then add 9.9.9.9 as a public fallback. Retry briefly so a dispatcher event
+# that fires before the default route appears still finds the gateway; mark
+# our fallback text so a later event can upgrade a public-only fallback.
 set -eu
 case "${2:-}" in
     up|dhcp4-change|dhcp6-change|connectivity-change) ;;
     *) exit 0 ;;
 esac
 conf="${DORIS_RESOLV_CONF:-/etc/resolv.conf}"
-if ! grep -q '^[[:space:]]*nameserver[[:space:]]' "$conf" 2>/dev/null; then
-    gw="$(ip -4 route show default 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="via") { print $(i+1); exit }}')"
-    if [ -n "$gw" ]; then
-        printf 'nameserver %s\n' "$gw" >> "$conf"
-    fi
-    printf 'nameserver 9.9.9.9\n' >> "$conf"
+marker="# doris-live-dns-fallback"
+
+have_nameserver() {
+    grep -q '^[[:space:]]*nameserver[[:space:]]' "$conf" 2>/dev/null
+}
+have_our_fallback() {
+    grep -qF "$marker" "$conf" 2>/dev/null
+}
+
+# Preserve DHCP/NetworkManager's own resolvers; only manage an empty file or
+# our own fallback text.
+if have_nameserver && ! have_our_fallback; then
+    exit 0
 fi
+
+find_ip() {
+    if [ -n "${DORIS_IP_BIN:-}" ] && [ -x "${DORIS_IP_BIN}" ]; then
+        printf '%s\n' "${DORIS_IP_BIN}"
+        return 0
+    fi
+    if candidate="$(command -v ip 2>/dev/null)" && [ -n "$candidate" ] && [ -x "$candidate" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+    fi
+    for candidate in /usr/bin/ip /usr/sbin/ip /sbin/ip; do
+        if [ -x "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+}
+
+ipbin="$(find_ip)"
+gw=""
+attempt=0
+while [ "$attempt" -lt 10 ]; do
+    if [ -n "$ipbin" ]; then
+        gw="$("$ipbin" -4 route show default 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="via") {print $(i+1); exit}}')"
+    fi
+    [ -n "$gw" ] && break
+    attempt=$((attempt + 1))
+    [ "$attempt" -lt 10 ] && sleep 0.5
+done
+
+# NetworkManager may have written DHCP DNS while we waited; don't clobber it.
+if have_nameserver && ! have_our_fallback; then
+    exit 0
+fi
+
+tmp="${conf}.doris-live-tmp"
+{
+    if [ -n "$gw" ]; then
+        printf 'nameserver %s\n' "$gw"
+    fi
+    printf 'nameserver 9.9.9.9\n'
+    printf '%s\n' "$marker"
+} > "$tmp"
+chmod 644 "$tmp"
+mv -f "$tmp" "$conf"

@@ -22,12 +22,13 @@ usage() {
 DORiS live try-it disc builder (optional artifact; restore path untouched)
 
 Usage:
-  sudo ./live/build.sh          build the ISO from the authored live/ inputs
-  sudo ./live/build.sh --clean  remove live-build work artifacts first (outputs kept)
+  sudo ./live/build.sh                  build the ISO from the authored live/ inputs
+  sudo ./live/build.sh --clean          remove live-build work artifacts first (outputs kept)
+  sudo ./live/build.sh --name NAME      name the output NAME.iso (default: date stamp)
   sudo ./live/build.sh --help
 
 Output:
-  live/output/doris-live-trixie-YYYYMMDD.iso
+  live/output/doris-live-trixie-YYYYMMDD.iso (or live/output/NAME.iso with --name)
   Existing outputs are preserved in live/output/archive/ if a name would collide.
 
 Build-host prerequisites (Debian trixie):
@@ -41,14 +42,27 @@ EOF
 }
 
 CLEAN=false
+NAME=""
 ORIG_ARGS=("$@")
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --clean) CLEAN=true; shift ;;
+        --name)
+            [[ $# -ge 2 && -n "$2" ]] || { echo "live/build.sh: --name needs a non-empty value" >&2; exit 1; }
+            NAME="$2"; shift 2 ;;
+        --name=*)
+            NAME="${1#--name=}"
+            [[ -n "$NAME" ]] || { echo "live/build.sh: --name needs a non-empty value" >&2; exit 1; }
+            shift ;;
         -h|--help) usage ;;
         *) echo "live/build.sh: unknown option '$1' (try --help)" >&2; exit 1 ;;
     esac
 done
+if [[ -n "$NAME" && "$NAME" == */* ]]; then
+    echo "live/build.sh: --name must be a file name, not a path" >&2
+    exit 1
+fi
+NAME="${NAME%.iso}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
     printf 'live/build.sh: must run as root: ' >&2
@@ -265,7 +279,11 @@ ISO_FILE="$(find "$LIVE_DIR" -maxdepth 1 -name '*.iso' -newer "$START_STAMP" \
     exit 1
 }
 
-FINAL="$OUT_DIR/doris-live-${DIST}-$(date +%Y%m%d).iso"
+if [[ -n "$NAME" ]]; then
+    FINAL="$OUT_DIR/${NAME}.iso"
+else
+    FINAL="$OUT_DIR/doris-live-${DIST}-$(date +%Y%m%d).iso"
+fi
 if [[ -e "$FINAL" ]]; then
     mkdir -p "$OUT_DIR/archive"
     archive_base="$OUT_DIR/archive/$(basename "$FINAL" .iso)-$(date +%H%M%S)"

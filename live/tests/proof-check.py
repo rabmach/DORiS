@@ -188,8 +188,8 @@ def check_squashfs(fs: str) -> None:
     if "dns=default" not in dnsconf or "rc-manager=file" not in dnsconf:
         fail("squashfs payload live DNS config missing dns=default/rc-manager=file")
     dnsfb = cat("etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback")
-    if "nameserver 9.9.9.9" not in dnsfb:
-        fail("squashfs payload live DNS fallback missing")
+    if "nameserver 9.9.9.9" not in dnsfb or "route show default" not in dnsfb:
+        fail("squashfs payload live DNS fallback missing gateway/pub resolver logic")
     for pkg in ("dbus-user-session", "systemd-timesyncd", "gvfs-backends", "gvfs-daemons", "udisks2"):
         if f"Package: {pkg}\nStatus: install ok installed" not in status:
             fail(f"squashfs payload missing required desktop package: {pkg}")
@@ -270,6 +270,7 @@ def check_captures(outdir: str) -> None:
             ("notify", "notification autostart"),
             ("net", "live networking"),
             ("dns", "live DNS resolver"),
+            ("dnsok", "live DNS fallback writes gateway first"),
             ("fm", "x-file-manager -> thunar"),
             ("te", "x-text-editor -> sublime_text"),
             ("dnsfb", "live DNS fallback script installed"),

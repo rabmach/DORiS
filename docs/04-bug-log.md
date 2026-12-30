@@ -699,7 +699,7 @@ delimiters (`//<ip>:`) before deciding a device already exists.
 
 **Proof:** Runtime QEMU proof asserts `/etc/resolv.conf` has a nameserver and name resolution succeeds; static/build checks assert the config; proof-selftest rejects missing config/DNS markers.
 
-**Follow-up (real hardware):** The router DHCP did not supply a resolver, leaving `/etc/resolv.conf` empty even though NetworkManager was connected. Added `/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback`: if NM/DHCP leaves no nameserver, append `nameserver 9.9.9.9`; if DHCP supplied one, leave it untouched. Build-selftest exercises both branches; proof checks the dispatcher is installed.
+**Follow-up (real hardware):** The router DHCP did not supply a resolver, leaving `/etc/resolv.conf` empty even though NetworkManager was connected. Added `/etc/NetworkManager/dispatcher.d/90-doris-live-dns-fallback`: if NM/DHCP leaves no nameserver, prefer the IPv4 default gateway (router resolver) first, then append `nameserver 9.9.9.9` as public secondary; if DHCP supplied a nameserver, leave it untouched. Dispatcher events can race the default route and earlier fallback text can mask a later gateway, so the script retries briefly for the route and marks its own output (`# doris-live-dns-fallback`) so later events upgrade public-only fallback to gateway-first. Build-selftest hermetically covers gateway/no-gateway/DHCP/stale-fallback branches (with a stub `ip`); runtime proof exercises the dispatcher in the booted guest and asserts first nameserver equals default gateway; proof/static check the packaged script.
 
 ### BUG-028 — x-file-manager / x-text-editor alternatives missing on live disc (2026-12-24, live release feedback)
 
