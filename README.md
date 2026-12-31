@@ -141,7 +141,7 @@ Env vars: `DORIS_ASK=1`, `DORIS_EXTRAS=1`, `DNS_SERVER=…`.
 | 03-packages | full core package list (see `packages/core.list`) + stock kernel + vendor microcode (auto-detected) + optional extras |
 | 04-assets | **icons + themes + Hack fonts → `/usr/share`** so root apps match; icon caches rebuilt; nothing in `~/.local` |
 | 05-hardening | nftables, DNS (router pin; direct links get a plain warning), journald caps, debsecan cron, ramdisk tmpfs, CPU governor, sysctl drop-ins (`hardening/sysctl.d/60-doris-*.conf`) |
-| 05-tweaks | loginfetch tty banner (dynamic `/etc/issue` on every tty login), Ctrl+Alt+Backspace kill-X, boot to multi-user + tty1 autostart X |
+| 05-tweaks | loginfetch tty banner (dynamic `/etc/issue` on every tty login), C'tarl+Alt+Backspace kill-X, boot to multi-user + tty1 autostart X |
 | 06-verify | confirms the important bits took, writes the install marker |
 
 ## What the per-user half does
@@ -150,7 +150,7 @@ Env vars: `DORIS_ASK=1`, `DORIS_EXTRAS=1`, `DNS_SERVER=…`.
 |------|------|
 | 10-config | `config/` → `~/.config`, `bin/` → `~/bin`, `home/` → `~/` (dotfiles + **films.txt**), Thunar scripts, `Pictures/`; `$USER`/`$HOSTNAME` tokens baked in; the timezone is *not* baked — `.bashrc` reads the box's own `/etc/timezone` (or `localtime`) at shell start, so any coast works |
 | 12-welcome | generates the first-login welcome from the kit (keybinds, aliases, timers, admin apps, credential nags, dad joke) |
-| 13-lockd | wires **lockd** (v1.2) — one-word encryption (age underneath): Thunar right-click family, `*.age` double-click unlock, Apps-menu launcher, **Ctrl+Alt+E** quick-lock. Originals wiped after byte-verification (`--keep` opts out); your key is born on your first run, backed-up at ~/Desktop. Legacy keys get a calm path to a new post-quantum key (`--replace-legacy-key`, `--reencrypt`), one-off passphrases get an encrypted Desktop receipt backup, and weekly **Monday/Thursday 09:00 local** age-update checks are added as an idempotent user crontab marker block |
+| 13-lockd | wires **lockd** (v1.2) — one-word encryption (age underneath): Thunar right-click family, `*.age` double-click unlock, Apps-menu launcher, **C'tarl+Alt+E** quick-lock. Originals wiped after byte-verification (`--keep` opts out); your key is born on your first run, backed-up at ~/Desktop. Legacy keys get a calm path to a new post-quantum key (`--replace-legacy-key`, `--reencrypt`), one-off passphrases get an encrypted Desktop receipt backup, and weekly **Monday/Thursday 09:00 local** age-update checks are added as an idempotent user crontab marker block |
 
 
 ## Applying updates
@@ -212,7 +212,7 @@ The first-login welcome is generated from the kit itself
 (`tools/mkwelcome.sh`): keybinds come out of `config/openbox/rc.xml`,
 aliases out of `home/.bash_aliases`, timers out of `hardening/`. Add a
 keybind or alias, re-run `./user-setup.sh`, and the welcome updates. It
-also lists the one-time credential chores that you may ignore completely:
+also lists the one-time credential chores that **you may ignore completely**:
 
 * **pianobar** — your PANDORA account in `~/.config/pianobar/config`
   (uncomment `password_command`).
@@ -222,14 +222,10 @@ also lists the one-time credential chores that you may ignore completely:
 * **`~/bin/nbp`** needs a gpg secret key set as your default (nbp encrypts to
   your default secret key automatically — no key name hardcoded anymore).
 
-The Openbox menu is honest about unconfigured apps: **Pianobar (configure login)**
-and **Weather (set API key)** stay visible, with the setup reminder right in the
-label. **Win+T** opens a terminal, and **Win+Return** does the same for people
-who came up on other desktops. The date pipemenu is labeled **Time & Date**.
 
 ## Theme flip
 
-**Ctrl+Shift+T** (or right-click menu → "looker", right beneath Pianobar)
+**C'tarl+Shift+T** (or right-click menu → "Theme")
 flips the whole desk between **gruvbox and nord** in one shot with a small
 confirm: GTK3 + GTK4 themes, the Openbox window theme, geany's colorscheme,
 alacritty, mc's skin, btop's theme, the wallpaper (gruvbox wears the
@@ -238,13 +234,16 @@ logout dialog and the panel too. Already-open apps pick it up for new
 windows; geany repaints on restart, and mc/btop likewise take the new suit
 the next time you open them. One habit to know: close mc *before* flipping —
 when mc quits it rewrites its own config, so an mc born in the old theme
-will paint the old skin back when it exits.
+will paint the old skin back when it exits. **C'tarl+Shift+n** flips right to nord
+and **C'tarl+Shift+g** flips to gruvbox, both immediate and no confirmation.
 
 The tool is `~/bin/doris-theme` — it reads the current theme back out of your
 config (no state file to go stale) and backs up every file it touches as
 `*.bak-doris-theme`. `--selftest` reports what's present; `--flip-to nord`
 flips without the popup. Both theme sets ship in the kit, so the flip works
-on a fresh install before you've touched anything. Also, I have included a crontab to automagically switch themes based on time; it's very cool.
+on a fresh install before you've touched anything. Also, I have included a crontab to
+automagically switch themes based on time; it's very cool. Maybe run crontab -e and
+change the times if your not America/New_York (EST)
 
 ## lockd
 
