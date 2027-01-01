@@ -1,4 +1,6 @@
 ##bashrc, debian, machiner, others
+# Portions (directory aliases, lll helper) adapted from Extreme Ultimate .bashrc
+# by Jeff Guy (jeffguy): https://sourceforge.net/projects/ultimate-bashrc/
 
 #ssh-agent.service
 export SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-agent.socket

@@ -329,6 +329,22 @@ watch the kit work end to end.
 
 **How do I restore the Debian Openbox desktop?** Run `sudo ./restore.sh` on a fresh Debian trixie net-install, then `./user-setup.sh` as your user.
 
+## Credits and vendored pieces
+
+- **Extreme Ultimate .bashrc** by Jeff Guy (jeffguy) — SourceForge
+  <https://sourceforge.net/projects/ultimate-bashrc/> (0BSD). The directory
+  alias array, `lll` helper, and several `.bash_functions` helpers
+  (`hascommand`, `findtext`, …) are adapted from it.
+- **Kora icon theme** by bikass — GPL-3.0, refreshed from upstream master
+  (`https://github.com/bikass/kora`); upstream `LICENSE` and `README.md` are
+  included under `local/share/icons/kora/`.
+- **BunsenLabs bunsen-pipemenus** — GPL-3.0. `bin/places-pipemenu` is adapted
+  from `bl-places-pipemenu` (John Crawley); `bin/recent.py` is a Python-stdlib
+  port of `bl-recent-files-pipemenu` (Jens John) so no Lua packages are needed.
+- Other vendored pieces include **fastcompmgr** (tycho-kirchner), **Nordic**
+  (EliverLara), **Nord-Openbox-theme** (the-zero885), **Hack Nerd Font**
+  (Nerd Fonts), and **weather.sh** / **forecast.sh** (uriel1998).
+
 ## The docs, related
 
 * [**00 — The Big Picture**](docs/00-big-picture.md) — quick version first,

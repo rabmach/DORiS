@@ -1,4 +1,6 @@
   ##functions, debian, machiner - code from everyone
+# Portions (hascommand, findtext, etc.) adapted from Extreme Ultimate .bashrc
+# by Jeff Guy (jeffguy): https://sourceforge.net/projects/ultimate-bashrc/
   # Per-function docs live in ~/.bash_functions.md
                     #------------------------------------------////
                     # Handy One-Liners:
