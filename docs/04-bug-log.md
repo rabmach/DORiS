@@ -761,3 +761,14 @@ delimiters (`//<ip>:`) before deciding a device already exists.
 **Fix:** `claim_welcome()` atomically claims the marker before display in all paths; task 12 skips autostart re-arming when the marker exists and writes `welcome.txt` only when rendered content differs. Live fallback copy synced. `tools/user-restore-selftest.sh` blocks real `doris-welcome --run` on a FIFO and proves the marker exists while it is still waiting; then verifies a pull-refreshed welcome text does not re-launch/re-print, and task 12 does not re-arm a removed autostart line after the marker. Task 13 also skips `update-mime-database` on no-op reruns and no longer claims every step writes only after checking (its `lockd --update-age` check still runs).
 
 **Proof:** `tools/selftest.sh` green including `user restore selftest` and `runtime selftest`; live build/proof selftests green.
+
+
+### BUG-034 — lockd re-ran full setup and leaked notification pop-ups on every pull (2027-01-01)
+
+**Symptom:** After the initial DORiS run, a pull + `user-setup.sh` sent a burst of desktop notifications and made task 13 look like a fresh lockd setup every time.
+
+**Root cause:** Task 13 unconditionally ran `lockd --selftest` and `lockd --update-age`. Lockd's selftest has failure-fixture cases that call `notify`; with the live desktop `DISPLAY` inherited, they hit real `notify-send` (many pop-ups), and the age update did a network check each rerun. The selftest's fixed `HOME` did not isolate the desktop notification path.
+
+**Fix:** `bin/lockd --selftest` unsets `DISPLAY`/`WAYLAND_DISPLAY` so only explicit test stubs with `DISPLAY=:0` notify; failure fixtures no longer leak regardless of caller environment. Task 13 stores a hash stamp in `~/.config/doris/lockd-verified`; after one verified+wired pass for that script hash, reruns exit immediately with no lockd calls, no update-age fetch, no cron/mime/desktop/UCA/keybind checks or writes, and no notifications. A changed `bin/lockd` re-verifies once; a legacy wired pre-stamp install records the stamp and exits without action. Task 13's internal update call suppresses desktop notifications. Runtime selftest proves first run wires, second run short-circuits, and a stamp-removed legacy rerun records state with zero lockd calls, zero mime churn, and unchanged `uca.xml`/backup mtimes. `bin/lockd --selftest` with `DISPLAY=:0` and a logging `notify-send` stub leaves the log empty.
+
+**Proof:** `bin/lockd --selftest` (with a logging notify-send stub and `DISPLAY=:0`) leaves the log empty; `tools/selftest.sh`, live build/proof selftests green.

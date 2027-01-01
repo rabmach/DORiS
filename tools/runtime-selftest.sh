@@ -346,6 +346,7 @@ fakebin="$tmp/fakebin"
 mkdir -p "$cron_home/bin" "$cron_home/.config/Thunar" "$cron_home/.config/openbox" "$fakebin"
 cat > "$cron_home/bin/lockd" <<'EOF'
 #!/usr/bin/env bash
+[[ -n "${LOCKD_CALL_LOG:-}" ]] && printf '%s\n' "${1:-}" >> "$LOCKD_CALL_LOG"
 case "${1:-}" in
   --selftest) exit 0 ;;
   --update-age) echo "managed age is already up to date (fixture)"; exit 0 ;;
@@ -354,6 +355,9 @@ case "${1:-}" in
 esac
 EOF
 chmod +x "$cron_home/bin/lockd"
+mkdir -p "$cron_home/.local/share/lockd/age/current/bin"
+printf '#!/bin/sh\necho age 1.4.0\n' > "$cron_home/.local/share/lockd/age/current/bin/age"
+chmod +x "$cron_home/.local/share/lockd/age/current/bin/age"
 cat > "$fakebin/crontab" <<'EOF'
 #!/bin/sh
 f="${CRONTAB_FILE:?}"
@@ -395,15 +399,19 @@ MAILTO=""
 0 3 * * * /usr/local/bin/backup --quiet
 EOF
 mime_calls="$tmp/mime-calls"
+lockd_calls="$tmp/lockd-calls"
 run_task13() {
     env DORIS_TEST_HOME="$cron_home" DORIS_TEST_CRONTAB="$fakebin/crontab" \
         PATH="$fakebin:$PATH" CRONTAB_FILE="$cronfile" MIME_CALLS="$mime_calls" \
+        LOCKD_CALL_LOG="$lockd_calls" \
         bash "$kit/tasks/user/13-lockd.sh" >"$1" 2>&1
 }
 run_task13 "$tmp/task13-a.out" || fail "task 13 first run failed: $(cat "$tmp/task13-a.out")"
 grep -qF 'MAILTO=""' "$cronfile" \
     && grep -qF '0 3 * * * /usr/local/bin/backup --quiet' "$cronfile" \
     && grep -q 'managed age ready: managed 1.4.0' "$tmp/task13-a.out" \
+    && grep -q '^--selftest$' "$lockd_calls" \
+    && grep -q '^--update-age$' "$lockd_calls" \
     && [[ "$(grep -cF '# >>> lockd update checks >>>' "$cronfile")" -eq 1 ]] \
     && [[ "$(grep -cF '# <<< lockd update checks <<<' "$cronfile")" -eq 1 ]] \
     && grep -qE '^0 9 \* \* 1 .*LOCKD_SCHEDULED=1.*DISPLAY=:0.*bin/lockd --check-age$' "$cronfile" \
@@ -411,34 +419,43 @@ grep -qF 'MAILTO=""' "$cronfile" \
     && [[ "$(grep -c -- '--check-age' "$cronfile")" -eq 2 ]] \
     || fail "task 13 cron block wrong: $(cat "$cronfile")"
 cron_before=$(cat "$cronfile")
+lockd_calls_before=$(wc -l < "$lockd_calls")
 run_task13 "$tmp/task13-b.out" || fail "task 13 second run failed: $(cat "$tmp/task13-b.out")"
 [[ "$(cat "$cronfile")" == "$cron_before" ]] \
     || fail "task 13 changed the crontab on re-run: $(cat "$cronfile")"
-grep -q 'update-check crontab already present' "$tmp/task13-b.out" \
-    || fail "task 13 did not report cron already present"
+[[ "$(wc -l < "$lockd_calls")" -eq "$lockd_calls_before" ]] \
+    || fail "task 13 re-ran lockd selftest/update-age on rerun: $(cat "$lockd_calls")"
+grep -q 'lockd already verified and wired for this script - no action' "$tmp/task13-b.out" \
+    || fail "task 13 did not short-circuit on verified rerun: $(cat "$tmp/task13-b.out")"
 [[ -f "$cron_home/.local/share/mime/mime.cache" && "$(wc -l < "$mime_calls")" -eq 1 ]] \
     || fail "task 13 did not regenerate mime cache exactly once on first run"
 ok "task 13 lockd cron block: preserves user lines, one marker block, idempotent"
 
-# Thunar actions: first run wires the three lockd actions; second run must not
-# rewrite uca.xml or its .bak-lockd sibling when nothing is missing.
+# Thunar actions: first run wires the three lockd actions; reruns must not
+# rewrite uca.xml or its .bak-lockd sibling, even after the stamp is absent
+# (legacy pre-stamp installs record state without re-running lockd).
 uca="$cron_home/.config/Thunar/uca.xml"
 [[ "$(grep -cF '<name>lockd:' "$uca")" -eq 3 ]] \
     || fail "task 13 did not add three lockd Thunar actions"
+[[ -f "$cron_home/.config/doris/lockd-verified" ]] || fail "task 13 did not write lockd-verified stamp"
 uca_before="$(cat "$uca")"
 uca_bak_before="$(cat "$uca.bak-lockd")"
 uca_mtime_before="$(stat -c %Y "$uca")"
 uca_bak_mtime_before="$(stat -c %Y "$uca.bak-lockd")"
 sleep 1
+rm -f "$cron_home/.config/doris/lockd-verified"
 run_task13 "$tmp/task13-c.out" || fail "task 13 third run failed: $(cat "$tmp/task13-c.out")"
 [[ "$(cat "$uca")" == "$uca_before" ]] || fail "task 13 rewrote uca.xml on rerun"
 [[ "$(cat "$uca.bak-lockd")" == "$uca_bak_before" ]] || fail "task 13 rewrote uca.xml.bak-lockd on rerun"
 [[ "$(stat -c %Y "$uca")" == "$uca_mtime_before" ]] || fail "task 13 touched uca.xml mtime on rerun"
 [[ "$(stat -c %Y "$uca.bak-lockd")" == "$uca_bak_mtime_before" ]] || fail "task 13 touched uca.xml.bak-lockd mtime on rerun"
-grep -q 'thunar actions: already present' "$tmp/task13-c.out" \
-    || fail "task 13 did not report existing Thunar actions: $(cat "$tmp/task13-c.out")"
+grep -q 'lockd wiring already present - recorded verified state, no action' "$tmp/task13-c.out" \
+    || fail "task 13 did not short-circuit legacy wired install: $(cat "$tmp/task13-c.out")"
 [[ "$(wc -l < "$mime_calls")" -eq 1 ]] \
     || fail "task 13 regenerated mime cache on rerun"
+[[ -f "$cron_home/.config/doris/lockd-verified" ]] || fail "task 13 did not restore stamp on legacy rerun"
+[[ "$(wc -l < "$lockd_calls")" -eq "$lockd_calls_before" ]] \
+    || fail "task 13 called lockd during legacy no-action rerun"
 ok "task 13 Thunar actions + mime cache: wired once, then left alone without churn"
 
 # ── 7. doc generation from announce lines ───────────────────

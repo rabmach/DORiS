@@ -648,3 +648,14 @@ plus a fresh capture/scrub.
 **Alternatives considered:** Leave marker until dismissal (rejected: replayable); have task 12 create the marker (rejected: skips first show); freeze `welcome.txt` forever (rejected: kit-derived welcome should refresh when content changes); delete marker on pull (rejected: that is the opposite promise).
 
 **Compromise / cost:** If the user closes the welcome immediately after launch it still counts as shown; to see it again they deliberately remove `~/.config/doris/welcome-shown`. The autostart line may remain harmlessly in `autostart`; the script self-exits on the marker.
+
+
+### D32 — Lockd wiring is verify-once, no notification spam on pulls (2027-01-01)
+
+**Decision:** `tasks/user/13-lockd.sh` stores a `lockd-verified` hash stamp after passing `lockd --selftest` and completing wiring. A pull/rerun with the same `~/bin/lockd` hash exits immediately with no action: no selftest, no update-age fetch, no crontab/mime/Thunar/keybind checks or rewrites, no notification attempts. A changed `~/bin/lockd` re-verifies and rewires once. A legacy pre-stamp install whose wiring is already present records the stamp and exits without action. Managed-age update runs only during that initial verification; internal setup calls suppress display notifications. `bin/lockd --selftest` unsets `DISPLAY`/`WAYLAND_DISPLAY` so its failure-fixture tests never leak real desktop notifications (notification tests set `DISPLAY=:0` explicitly with a stub `notify-send`).
+
+**Why:** Task 13 previously ran the full lockd selftest and online age update on every `user-setup.sh`, including after a pull. The selftest's failure fixtures inherited the live desktop `DISPLAY` and emitted real `notify-send` pop-ups every time; it also made a simple rerun feel like a fresh lockd setup. Pulls should leave already-wired lockd alone.
+
+**Alternatives considered:** Skip task 13 entirely after first run (rejected: missing wiring after user edits would never return; binary changes still need verification); unset DISPLAY only in task 13 (rejected: selftest itself still leaks notifications when run by hand); rely on the weekly cron only (rejected: first-time setup still needs managed age).
+
+**Compromise / cost:** Lockd updates via weekly cron or `lockd --update-age`, not every user-setup; a new `bin/lockd` after a pull triggers one selftest/update-age pass. The state stamp lives at `~/.config/doris/lockd-verified`.

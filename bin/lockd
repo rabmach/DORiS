@@ -1691,6 +1691,9 @@ do_selftest() {
     trap "set +e; find '$t' -type f -exec shred -uzn1 {} + 2>/dev/null; rm -rf '$t'" EXIT
     # isolated HOME + TMPDIR and real binaries captured before fixtures
     export HOME="$t/home" TMPDIR="$t/tmp"
+    # Never let selftest failure fixtures pop up real desktop notifications;
+    # notification tests below set DISPLAY=:0 explicitly with stub notify-send.
+    unset DISPLAY WAYLAND_DISPLAY
     mkdir -p "$HOME" "$TMPDIR"
     local real_age real_keygen
     real_age=$(command -v age) || { echo "FAIL: age not installed"; return 1; }

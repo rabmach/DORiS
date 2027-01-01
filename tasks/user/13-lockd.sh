@@ -5,9 +5,10 @@
 #     ~/bin by task 10); this task wires the desktop integration for the
 #     current user: Thunar custom actions, the *.age mime type, the desktop
 #     entries (menu launcher + double-click unlock handler) and the
-#     Ctrl+Alt+E keybind. Desktop wiring is re-run safe: missing pieces are
-#     created once; present crontab/mime/actions/keybind are left alone.
-#     lockd's own --update-age check still runs when this task runs.
+#     Ctrl+Alt+E keybind. Initialized once per lockd script hash: after a
+#     successful selftest + wiring, rerunning user-setup exits with no action
+#     (no selftest, update-age fetch, crontab, mime, or notification churn).
+#     A changed bin/lockd after a pull re-verifies/rewires once.
 #     Key birth is NOT done here - it happens on the user's first `lockd`
 #     run, so the passphrase is theirs alone.
 
@@ -25,26 +26,7 @@ if [[ ! -x "$LOCKD_BIN" ]]; then
     exit 0
 fi
 
-# ── sanity: the shipped script proves itself ────────────────
-if "$LOCKD_BIN" --selftest >/dev/null 2>&1; then
-    log "lockd selftest: PASS"
-else
-    log "WARN: lockd selftest failed - wiring skipped"
-    exit 0
-fi
-
-# ── managed upstream age: fetch/verify when online; system age fallback ──
-log "ensuring managed upstream age (verified fetch; system age remains fallback)..."
-if LOCKD_QUIET_UPDATE_SUCCESS=1 "$LOCKD_BIN" --update-age; then
-    log "managed age ready: $("$LOCKD_BIN" --print-age 2>/dev/null || echo unknown)"
-else
-    warn "lockd managed age not installed/updated - system age remains; run 'lockd --update-age' when online."
-fi
-
-# ── weekly age-update checks (idempotent marker block) ──────
-# Monday + Thursday 09:00 local, matching lockd's published schedule, with
-# desktop context and LOCKD_SCHEDULED=1 so snooze works. Preserves every
-# user crontab line outside our markers; re-runs are no-ops.
+# ── shared crontab helper + wiring-complete check ───────────
 LOCKD_CRON_BEGIN="# >>> lockd update checks >>>"
 LOCKD_CRON_END="# <<< lockd update checks <<<"
 lockd_crontab() {
@@ -56,6 +38,67 @@ lockd_crontab() {
         crontab "$@"
     fi
 }
+
+LOCKD_MANAGED_AGE="$CURRENT_HOME/.local/share/lockd/age/current/bin/age"
+LOCKD_MIME_DIR="$CURRENT_HOME/.local/share/mime/packages"
+LOCKD_APP_DIR="$CURRENT_HOME/.local/share/applications"
+LOCKD_UCA="$CURRENT_HOME/.config/Thunar/uca.xml"
+LOCKD_RC="$CURRENT_HOME/.config/openbox/rc.xml"
+LOCKD_VERIFY_STAMP="$DORIS_USER_STATE/lockd-verified"
+LOCKD_SUM="$(sha256sum "$LOCKD_BIN" | awk '{print $1}')"
+
+lockd_wiring_present() {
+    [[ -f "$LOCKD_MIME_DIR/x-lockd.xml" && -f "$CURRENT_HOME/.local/share/mime/mime.cache" ]] || return 1
+    [[ -x "$LOCKD_MANAGED_AGE" ]] || return 1
+    [[ -f "$LOCKD_APP_DIR/lockd.desktop" && -f "$LOCKD_APP_DIR/lockd-decrypt.desktop" ]] || return 1
+    [[ -f "$LOCKD_UCA" ]] || return 1
+    grep -qF '<name>lockd: encrypt (age)</name>' "$LOCKD_UCA" || return 1
+    grep -qF '<name>lockd: decrypt</name>' "$LOCKD_UCA" || return 1
+    grep -qF '<name>lockd: shred (secure wipe)</name>' "$LOCKD_UCA" || return 1
+    [[ -f "$LOCKD_RC" ]] && grep -q 'key="C-A-e"' "$LOCKD_RC" || return 1
+    [[ -n "${DORIS_TEST_CRONTAB:-}" ]] || command -v crontab >/dev/null 2>&1 || return 1
+    lockd_crontab -l 2>/dev/null | grep -qF "$LOCKD_CRON_BEGIN"
+}
+
+write_lockd_stamp() {
+    ensure_dir "$DORIS_USER_STATE"
+    printf '%s\n' "$LOCKD_SUM" > "$LOCKD_VERIFY_STAMP"
+    own_as_user "$LOCKD_VERIFY_STAMP"
+}
+
+# Already verified + wired for this exact lockd script: true no-op on reruns.
+if [[ -f "$LOCKD_VERIFY_STAMP" ]]; then
+    if [[ "$(cat "$LOCKD_VERIFY_STAMP" 2>/dev/null)" == "$LOCKD_SUM" ]]; then
+        log "lockd already verified and wired for this script - no action."
+        exit 0
+    fi
+elif lockd_wiring_present; then
+    # One-time migration from a pre-stamp install: record state, do nothing.
+    write_lockd_stamp
+    log "lockd wiring already present - recorded verified state, no action."
+    exit 0
+fi
+
+# ── sanity: verify this lockd binary once, not on every pull ─
+if "$LOCKD_BIN" --selftest >/dev/null 2>&1; then
+    log "lockd selftest: PASS"
+else
+    log "WARN: lockd selftest failed - wiring skipped"
+    exit 0
+fi
+
+# ── managed upstream age: install when this binary is first verified ──
+log "ensuring managed upstream age (verified fetch; system age remains fallback)..."
+if LOCKD_QUIET_UPDATE_SUCCESS=1 env -u DISPLAY -u WAYLAND_DISPLAY "$LOCKD_BIN" --update-age; then
+    log "managed age ready: $("$LOCKD_BIN" --print-age 2>/dev/null || echo unknown)"
+else
+    warn "lockd managed age not installed/updated - system age remains; run 'lockd --update-age' when online."
+fi
+
+# ── weekly age-update checks (idempotent marker block) ──────
+# Monday + Thursday 09:00 local, matching lockd's published schedule, with
+# desktop context and LOCKD_SCHEDULED=1 so snooze works. Preserves every
+# user crontab line outside our markers; re-runs are no-ops.
 install_lockd_cron() {
     local existing stripped block new runtime uid
     if ! command -v crontab >/dev/null 2>&1; then
@@ -283,6 +326,7 @@ chown -R "$CURRENT_USER":"$CURRENT_USER" \
 [[ -f "$RC" ]] && chown "$CURRENT_USER":"$CURRENT_USER" "$RC" 2>/dev/null || true
 [[ -f "$RC.bak-lockd" ]] && chown "$CURRENT_USER":"$CURRENT_USER" "$RC.bak-lockd" 2>/dev/null || true
 [[ -f "$UCA" ]] && chown "$CURRENT_USER":"$CURRENT_USER" "$UCA" "$UCA.bak-lockd" 2>/dev/null || true
+write_lockd_stamp
 
 log "lockd ready: terminal 'lockd', right-click in Thunar, menu entry, Ctrl+Alt+E."
 log "  originals are wiped after byte-verification (announced rule; --keep opts out)."
