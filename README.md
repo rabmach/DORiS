@@ -28,7 +28,7 @@ I used to insist that DORiS was for experienced users that wanted to 'restore & 
 
 ## Try it without installing: the optional live disc
 
-DORiS also has an optional ephemeral **live try-it disc** built from the same kit: boot it on amd64 hardware or in QEMU, land in the real DORiS Openbox desktop as `doris` (auto-login, passwordless sudo), look around, and reboot — nothing persists. It is **not** an installer and never replaces `restore.sh` / `user-setup.sh` as the way to build a permanent DORiS machine.
+DORiS also has an optional ephemeral **live try-it disc** built from the same kit: boot it on amd64 hardware or in QEMU, land in the real DORiS Openbox desktop as `doris` (auto-login, passwordless sudo), look around, and reboot — nothing persists. You can, however, make some changes that will be saved after logging out and back in, for example, setting up an external monitor. It is **not** an installer and never replaces `restore.sh` / `user-setup.sh` as the way to build a permanent DORiS machine.
 
 [Grab it](https://github.com/rabmach/DORiS/releases/download/v2.5/DORiS-Digs-Live.iso), burn it, boot and go.
 
