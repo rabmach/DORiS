@@ -1,6 +1,6 @@
-## DORiS ##
+# DORiS — Debian Openbox Restoration Script
 
-is a simple, reliable, and robust keyboard driven bespoke **Debian desktop with Openbox**. It's elegant and unobtrusive - easy to get there and easy to use; run the 'restoration' script and enjoy.
+DORiS is a Debian Openbox restoration script and opinionated desktop kit: run it after a fresh Debian 13 (trixie) net-install and it restores a complete, hardened, keyboard-driven Openbox desktop — themes, keybinds, scripts, apps, welcome, and docs included. It's elegant and unobtrusive - easy to get there and easy to use; run the 'restoration' script and enjoy.
 
 ### It's always best to clone DORiS and not rely on the live disc being the most up to date; also, DORiS is definitely a 'restoration' system and not at all a 'distribution'
 
@@ -10,19 +10,19 @@ DORiS is a desktop restoration/installation system for **any amd64 machine** run
 
 I used to insist that DORiS was for experienced users that wanted to 'restore & go', and it still is. It's also for a new user to the Linux (Debian, obviously) that doesn't want to have any struggle because it's a long running desktop paradigm that simply works, as in, there's really nothing to configure, no struggle. You can, of course, play around and go the DE route with that set of niceties and frustrations, or run through the plethora of other WM (window managers), nobody is stopping you at all and sometimes that's a pretty cool journey. It's a simple and light desktop as well that is eminently scalable landing you with 1500 packages that have you working/playing from the get go. I cannot stress enough that DORiS is keyboard driven - see the handykeys.odt file in your /home/$USER directory, or read the welcome message after logging in.
 
-![The DORiS desktop](docs/images/doris1.jpg)
+![DORiS Debian Openbox desktop with Gruvbox theme](docs/images/doris1.jpg)
 *DORiS desktop — Openbox, keyboard-driven, tuned. Included themes are Gruvbox-dark (evening) 🠭 and Nordic master (daytime) 🠳, gnome apps cooperate; it's all good. In fact, hit c'tarl+shift+t one time. Actual DORiS wallpapers are The Birth of Venus and a painting by Grimshaw (depicted above) - Palaver shown below in Nordic is certainly included*
 
-![Nord Desktop](docs/images/desktop.jpg)
+![DORiS Nordic Openbox desktop](docs/images/desktop.jpg)
 
 
 ### DORiS screenshots from 29 dec 26
 
-![updated menu](docs/images/menu-and.jpg)
+![DORiS updated everyday Openbox menu](docs/images/menu-and.jpg)
 *Updated menu - direct to handy apps and minus my weirdness - Flammarion (crop'd) wallpaper added to Pictures/backgrounds*
 
 
-![right-click](docs/images/right-click.jpg)
+![DORiS Thunar right-click custom actions](docs/images/right-click.jpg)
 *Some right-click action in Thunar, uca.xml is custom in DORiS and includes additional Nautilus Scripts*
 
 
@@ -45,7 +45,7 @@ The live disc carries the full core package set and DORiS desktop, machine-indep
 
 Install Debian with the net-installer, probably easiest to use advanced, expert install (text). Enable a root account (give root a password) and when it's time to install software, uncheck everything but standard system tools - DORiS is a custom box; built, like you want.
 
-## My workflow is like this post Debian install: ##
+## Debian Openbox restoration: install flow
 
 **the prep**
 ```sh
@@ -131,7 +131,7 @@ sudo ./user-setup.sh --user bob  # set up another user
 Env vars: `DORIS_ASK=1`, `DORIS_EXTRAS=1`, `DNS_SERVER=…`.
 
 
-## What the system half does
+## What the system half restores
 
 | task | what |
 |------|------|
@@ -144,7 +144,7 @@ Env vars: `DORIS_ASK=1`, `DORIS_EXTRAS=1`, `DNS_SERVER=…`.
 | 05-tweaks | loginfetch tty banner (dynamic `/etc/issue` on every tty login), C'tarl+Alt+Backspace kill-X, boot to multi-user + tty1 autostart X |
 | 06-verify | confirms the important bits took, writes the install marker |
 
-## What the per-user half does
+## What the per-user half restores
 
 | task | what |
 |------|------|
@@ -304,6 +304,14 @@ watch the kit work end to end.
 5. `startx` and meet your new desktop. QEMU's user-network gateway (`10.0.2.2`)
    counts as a trusted LAN, so the kit picks the router DNS posture
    automatically.
+
+## FAQ
+
+**Is DORiS a Linux distribution?** No. DORiS is a restoration system for a fresh Debian 13 (trixie) net-install, not an installer or a distro.
+
+**What is the fastest way to try DORiS?** Grab the optional live disc from [Releases](https://github.com/rabmach/DORiS/releases), burn/boot it, look around, and reboot — nothing persists.
+
+**How do I restore the Debian Openbox desktop?** Run `sudo ./restore.sh` on a fresh Debian trixie net-install, then `./user-setup.sh` as your user.
 
 ## The docs, related
 
