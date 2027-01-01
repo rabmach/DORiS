@@ -1,6 +1,6 @@
 ## DORiS ##
 
-is a simple, reliable, and robust keyboard driven desktop for the Linux. It's Debian and Openbox, elegant and unobtrusive - easy to get there and easy to use; run the script and enjoy.
+is a simple, reliable, and robust keyboard driven bespoke **Debian desktop with Openbox**. It's elegant and unobtrusive - easy to get there and easy to use; run the 'restoration' script and enjoy.
 
 ### It's always best to clone DORiS and not rely on the live disc being the most up to date; also, DORiS is definitely a 'restoration' system and not at all a 'distribution'
 
