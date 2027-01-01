@@ -12,8 +12,9 @@ and a first-login welcome that walks you through the one-time bits. System
 setup runs once (`sudo ./restore.sh`); per-user setup runs for every human
 who logs in (`./user-setup.sh`, or `--user bob`).
 
-Everything is idempotent, backs up before it touches a file, and verifies
-itself at the end. The kit is machine-agnostic: vendor firmware is
+Both halves are safe to re-run: system tasks skip already-done steps, task 10
+skips unchanged per-user files and preserves local edits (D30), anything
+overwritten is backed up first, and the kit verifies itself at the end. The kit is machine-agnostic: vendor firmware is
 auto-detected, and machine-specific tweaks live in optional overlays, not in
 the core.
 
@@ -23,7 +24,7 @@ the core.
 | **Desktop** | Openbox / X11 — lightweight, keyboard-driven |
 | **Two halves** | `restore.sh` (system, once) · `user-setup.sh` (per-user, every user) |
 | **Security** | nftables default-deny, DNS posture auto-detect, AppArmor as Debian ships it, debsecan |
-| **Guarantee** | idempotent, reversible (backups), self-verifying (`06-verify`, `selftest.sh`) |
+| **Guarantee** | safe to re-run, preserves local edits, reversible (backups), self-verifying (`06-verify`, `selftest.sh`) |
 
 ## The promise
 
@@ -72,7 +73,7 @@ once, then the per-user half for each user.
         ▼
   reboot → ./user-setup.sh     (per-user half)            per human
    ├─ 10-config     dotfiles, ~/bin, films.txt, $USER/$HOSTNAME tokens
-   └─ 12-welcome    welcome.txt, doris-welcome, user timers
+   └─ 12-welcome    welcome.txt (changed-only), show-once welcome marker
         │
         ▼
   first login: welcome screen →
@@ -96,8 +97,8 @@ once, then the per-user half for each user.
 
 | task | what | why it exists |
 |------|------|---------------|
-| `10-config` | `config/`→`~/.config`, `bin/`→`~/bin`, `home/`→`~/`, tokens baked in | the person's desktop appears |
-| `12-welcome` | generate welcome from the kit, install runner, arm timer | the kit documents itself; you learn your keys |
+| `10-config` | `config/`→`~/.config`, `bin/`→`~/bin`, `home/`→`~/`, tokens baked in; per-file manifest tracks content+mode, skips unchanged files, backs up/updates untouched kit changes, preserves local edits | the person's desktop appears, and stays theirs across pulls |
+| `12-welcome` | refresh welcome from the kit only when changed, ensure runner exists (fallback only; task 10 owns updates), arm autostart only until the show-once marker exists | the kit documents itself; you learn your keys once, never after a pull |
 
 ## The supporting machinery
 
@@ -110,8 +111,14 @@ once, then the per-user half for each user.
   remember decisions (DNS mode) and verify completion (install marker), so
   re-runs are safe and self-aware.
 - **`tools/selftest.sh`** — gates every restore. Checks package lists parse,
-  kit files exist, and shell-syntax-checks *every* `~/bin` script (by
-  shebang, skipping ELF/xcf). If the kit is broken, restore won't start.
+  kit files exist, shell-syntax-checks *every* `~/bin` script (by
+  shebang, skipping ELF/xcf), and runs the runtime + user-restore selftests.
+  If the kit is broken, restore won't start.
+- **`tools/user-restore-selftest.sh`** — proves task 10's manifest sync
+  (no-op reruns, content+mode updates, local content/mode preservation, new
+  bin files alone, removed files left alone), task 12's no-clobber runner and
+  unchanged-text skip, and `doris-welcome`'s show-once marker claimed before
+  dismissal and respected after a pull refresh.
 - **`tools/mkwelcome.sh`** — generates the welcome text *from the kit itself*
   (keybinds out of `rc.xml`, aliases out of `~/.bash_aliases`, timers out of
   `hardening/`). Docs can't rot if the kit generates them.

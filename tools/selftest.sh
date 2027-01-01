@@ -13,6 +13,8 @@
 ###
 ### Checks (hard unless noted):
 ###   * every shell script in the kit parses (bash -n)
+###   * task 10 manifest sync preserves local edits and skips unchanged files
+###   * task 12 keeps welcome show-once and does not clobber doris-welcome
 ###   * no hardcoded login-home paths (/home/<name>) - kit must be tokenized
 ###     ($var/home is allowed: anchored to a runtime variable, not baked)
 ###   * no ~/.local/share/icons|themes references in config/ (system-wide now)
@@ -207,8 +209,8 @@ fi
 # .pkg-map.sh / .po never land on a fresh install and every category
 # Thunar script dies sourcing its helper. Tripwire against someone
 # "simplifying" the loop back to a bare *.
-grep -qF '"$ASSET_SCRIPTS/".* "$ASSET_SCRIPTS/"*' tasks/user/10-config.sh \
-    || hard "10-config.sh scripts loop lost its dotfile pattern (BUG-017: * skips dot-names)"
+grep -qF 'sync_tree "$ASSET_SCRIPTS" "$CURRENT_HOME/.local/share/scripts"' tasks/user/10-config.sh \
+    || hard "10-config.sh scripts sync lost its dotfile-safe tree sync (BUG-017)"
 [[ -s local/share/scripts/.common-functions.sh ]] \
     || hard "kit is missing local/share/scripts/.common-functions.sh (every Thunar script sources it)"
 
@@ -240,6 +242,7 @@ run_kit_selftest() {
     fi
 }
 run_kit_selftest "runtime selftest" tools/runtime-selftest.sh
+run_kit_selftest "user restore selftest" tools/user-restore-selftest.sh
 
 # ── 13. optional live-disc static checks ─────────────────────
 if [[ -d live ]]; then

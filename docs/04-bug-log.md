@@ -740,3 +740,24 @@ delimiters (`//<ip>:`) before deciding a device already exists.
 **Fix:** Set `SAL_USE_VCLPLUGIN=gtk3` in `home/.profile`; `libreoffice-gtk3` is already in `packages/core.list`, so restored and live systems have the backend.
 
 **Proof:** Fresh user setup copies `home/.profile` to `~/`. The VCL selector is `gtk3` and the required package is present; re-run `./user-setup.sh` (or re-login) for an existing user to pick up the fixed profile.
+
+### BUG-032 — user-setup re-backed up and re-copied unchanged files after pull (2027-01-01)
+
+**Symptom:** After a user's initial `user-setup.sh`, a later `git pull` + rerun backed up and replaced every restored file (`.bashrc`, `~/.config`, `~/bin`, scripts, wallpapers), churning backups and risking user modifications being lost.
+
+**Root cause:** Task 10 used unconditional `backup_and_copy`/`backup_and_copy_dir`; no per-file installed state existed. `copy_if_changed` existed but was only used by task 12, and raw comparison would misread tokenized config as changed anyway.
+
+**Fix:** Manifest-backed sync in task 10 (`~/.config/doris/installed-files.tsv`): install missing; skip untouched unchanged content+mode with no backup; backup/update untouched files when kit changed; leave user-edited files alone (warn when the kit also changed); install new files; prune removed kit entries while leaving user copies; render tokens via shared `apply_tokens`; write manifest on EXIT so abnormal exits still persist applied updates. Task 12 only fills a missing `doris-welcome` fallback; task 13 skips rewriting `uca.xml` when lockd actions are already present. `tools/user-restore-selftest.sh` proves pre-manifest adoption/local preservation, no-op rerun, content+mode kit updates, local content/mode preservation, new-bin-only changes, removed files, spaces in filenames, and task 12 no-clobber; wired into `tools/selftest.sh`.
+
+**Proof:** `tools/selftest.sh` green including the new user-restore selftest.
+
+
+### BUG-033 — welcome could replay after pull or terminal close (2027-01-01)
+
+**Symptom:** After the welcome had been displayed once, closing the terminal without pressing a key (or a no-terminal plain `cat` fallback) left no marker, so a later login/pull could show the welcome again. Task 12 also re-added its autostart line after the welcome had been shown if the user removed it, and rewrote unchanged `welcome.txt` on every run.
+
+**Root cause:** `doris-welcome --run` touched `welcome-shown` only after the keypress; the launcher's plain `cat` path never touched it; task 12 only grepped `autostart` and did not consult the marker. `mkwelcome.sh > welcome.txt` always rewrote the generated file.
+
+**Fix:** `claim_welcome()` atomically claims the marker before display in all paths; task 12 skips autostart re-arming when the marker exists and writes `welcome.txt` only when rendered content differs. Live fallback copy synced. `tools/user-restore-selftest.sh` blocks real `doris-welcome --run` on a FIFO and proves the marker exists while it is still waiting; then verifies a pull-refreshed welcome text does not re-launch/re-print, and task 12 does not re-arm a removed autostart line after the marker. Task 13 also skips `update-mime-database` on no-op reruns and no longer claims every step writes only after checking (its `lockd --update-age` check still runs).
+
+**Proof:** `tools/selftest.sh` green including `user restore selftest` and `runtime selftest`; live build/proof selftests green.

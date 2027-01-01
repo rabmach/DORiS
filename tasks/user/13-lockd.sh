@@ -5,7 +5,9 @@
 #     ~/bin by task 10); this task wires the desktop integration for the
 #     current user: Thunar custom actions, the *.age mime type, the desktop
 #     entries (menu launcher + double-click unlock handler) and the
-#     Ctrl+Alt+E keybind. Idempotent: every step checks before it writes.
+#     Ctrl+Alt+E keybind. Desktop wiring is re-run safe: missing pieces are
+#     created once; present crontab/mime/actions/keybind are left alone.
+#     lockd's own --update-age check still runs when this task runs.
 #     Key birth is NOT done here - it happens on the user's first `lockd`
 #     run, so the passphrase is theirs alone.
 
@@ -93,6 +95,7 @@ MIME_DIR="$CURRENT_HOME/.local/share/mime/packages"
 APP_DIR="$CURRENT_HOME/.local/share/applications"
 ensure_dir "$MIME_DIR"
 ensure_dir "$APP_DIR"
+MIME_CHANGED=false
 
 if [[ ! -f "$MIME_DIR/x-lockd.xml" ]]; then
     cat > "$MIME_DIR/x-lockd.xml" <<'EOF'
@@ -105,6 +108,7 @@ if [[ ! -f "$MIME_DIR/x-lockd.xml" ]]; then
 </mime-info>
 EOF
     log "mime type registered: application/x-age"
+    MIME_CHANGED=true
 else
     log "mime type: already present"
 fi
@@ -142,14 +146,21 @@ else
     log "desktop handler: already present"
 fi
 
-# regenerate the user mime database (must be owned by the user afterwards)
-if command -v update-mime-database >/dev/null; then
-    update-mime-database "$CURRENT_HOME/.local/share/mime" >/dev/null 2>&1 || true
+# regenerate the user mime database only when needed (and only if missing)
+if [[ "$MIME_CHANGED" == true || ! -f "$CURRENT_HOME/.local/share/mime/mime.cache" ]]; then
+    if command -v update-mime-database >/dev/null; then
+        update-mime-database "$CURRENT_HOME/.local/share/mime" >/dev/null 2>&1 || true
+    fi
 fi
 
 # ── Thunar custom actions (encrypt / decrypt / shred) ───────
 UCA="$CURRENT_HOME/.config/Thunar/uca.xml"
 if [[ -f "$UCA" ]]; then
+    if grep -qF '<name>lockd: encrypt (age)</name>' "$UCA" &&
+       grep -qF '<name>lockd: decrypt</name>' "$UCA" &&
+       grep -qF '<name>lockd: shred (secure wipe)</name>' "$UCA"; then
+        log "thunar actions: already present ($(grep -cF '<name>lockd:' "$UCA") lockd entries)"
+    else
     cp -f "$UCA" "$UCA.bak-lockd" 2>/dev/null || true
     python3 - "$UCA" "$LOCKD_BIN" <<'PYEOF'
 import sys
@@ -226,6 +237,7 @@ PYEOF
     else
         log "WARN: uca.xml broke - restoring backup"
         cp -f "$UCA.bak-lockd" "$UCA"
+    fi
     fi
 else
     log "no Thunar uca.xml - thunar actions skipped"

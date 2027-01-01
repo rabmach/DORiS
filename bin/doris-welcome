@@ -14,6 +14,13 @@ WELCOME="$HOME/.config/doris/welcome.txt"
 MARKER="$HOME/.config/doris/welcome-shown"
 SELF="$(readlink -f "$0")"
 
+# Claim the show-once marker atomically as soon as the welcome is about to be
+# displayed. Closing the terminal without pressing a key must not replay it.
+claim_welcome() {
+    mkdir -p "$(dirname "$MARKER")" 2>/dev/null || return 1
+    ( set -o noclobber; : > "$MARKER" ) 2>/dev/null || return 1
+}
+
 # ── launcher mode: open a real terminal that runs us in --run mode ──
 if [[ "${1:-}" != "--run" ]]; then
     [[ -f "$MARKER" ]] && exit 0   # already shown once - self-disabled (BUG-012)
@@ -23,12 +30,12 @@ if [[ "${1:-}" != "--run" ]]; then
         xterm -e bash "$SELF" --run >/dev/null 2>&1 &
     elif command -v yad >/dev/null 2>&1; then
         # no terminal to interact in; at least show the welcome text
-        if [[ ! -f "$MARKER" && -s "$WELCOME" ]]; then
+        if claim_welcome && [[ -s "$WELCOME" ]]; then
             yad --text-info --filename="$WELCOME" --title="doris welcome" \
                 --width=760 --height=560 >/dev/null 2>&1 &
         fi
-        touch "$MARKER"
     else
+        claim_welcome || exit 0
         cat "$WELCOME"
     fi
     exit 0
@@ -49,6 +56,7 @@ drain_input() {
 
 mkdir -p "$HOME/.config/doris"
 [[ -f "$MARKER" ]] && exit 0   # shown on a previous login - one and done (BUG-012)
+claim_welcome || exit 0
 {
     if [[ -s "$WELCOME" ]]; then
         cat "$WELCOME"
@@ -61,7 +69,6 @@ mkdir -p "$HOME/.config/doris"
     drain_input
     read -n1 -r -s _ || true
     echo
-    touch "$MARKER"
 }
 
 echo

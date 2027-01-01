@@ -147,6 +147,8 @@ a change = restore the backup, rerun.
 **Compromise / cost:** A few hundred KB of `.bak-*` files on first restore.
 Worth it — this is the difference between an experiment and a reinstall.
 
+**Scope note (2027-01-01):** System/helper copy paths use these backups; per-user kit files follow the task 10 manifest (D30), and generated/show-once state (welcome.txt, welcome marker, lockd wiring) follows D31 and task 13's check-then-create rules.
+
 ### D07 — `$USER` / `$HOSTNAME` tokens, never baked names
 
 **Decision:** Configs ship with `$USER`/`$HOSTNAME` placeholders; `apply_tokens`
@@ -625,3 +627,24 @@ plus a fresh capture/scrub.
 **Alternatives considered:** Leaving dumpit in while broken (rejected: red kit selftest/restore friction); deleting the C-S-d binding outright (rejected: comment preserves return path); hiding Weather/Pianobar from the menu (rejected: labels keep them discoverable); moving scripts to `/usr/local/bin` (rejected: DORiS restores per-user `~/bin`); adding an Adwaita theme (declined: Nord/Gruvbox curation and taste).
 
 **Compromise / cost:** Fresh restores have no dumpit until the rewrite returns; Win+T and Win+Return are duplicate terminal bindings in XML; menu labels are slightly longer.
+
+### D30 — Per-user config manifest: skip unchanged, preserve local edits (2027-01-01)
+
+**Decision:** Task 10 tracks every kit file it installs in `~/.config/doris/installed-files.tsv` (home-relative path + installed content hash + mode). On rerun: missing files install; untouched files with unchanged kit copies and modes are skipped with no backup; untouched files whose kit source changed after a pull are backed up and updated (content or mode); user-modified files are left alone (a warning appears when the kit copy also changed; conflict is never resolved automatically). New kit files install; files removed from the kit are left alone and pruned from the manifest. Tokenized config is compared after rendering `$USER`/`$HOSTNAME` through the shared `apply_tokens` helper. Pre-manifest existing files that match the kit are adopted; differing ones are kept as `local:<hash>`, warned once, and never overwritten. Task 12 only supplies a missing `doris-welcome` fallback; task 10's manifest owns all `~/bin` updates. Task 13 does not rewrite `uca.xml` when its lockd actions are already present.
+
+**Why:** A `git pull` followed by `user-setup.sh` previously backed up and recopied every per-user file because `backup_and_copy` was unconditional. That churned backups and could overwrite a user's custom `.bashrc` after a pull. DORiS must be updateable without losing custom digs.
+
+**Alternatives considered:** Keep unconditional restore (rejected: destroys user work after pull); `copy_if_changed` on raw source (rejected: tokenized source always differs from baked destination); skip every existing file forever (rejected: legitimate kit fixes would never reach existing users); delete files removed from kit (rejected: data loss).
+
+**Compromise / cost:** Reruns hash every kit file (cheap at this tree size) and write one manifest when it changes; files that predate the manifest and differ from the kit are preserved as local rather than guessed at. Backups are only created when DORiS actually replaces something. The manifest is written by an EXIT trap so an abnormal exit still saves updates already applied. Backup archives are not created on a genuine no-op run (including when the file-manager handler is already thunar).
+
+
+### D31 — Welcome shows once, including across pulls (2027-01-01)
+
+**Decision:** `bin/doris-welcome` claims `~/.config/doris/welcome-shown` atomically when it is about to display (before waiting for a keypress or terminal close), in terminal, yad, and plain-stdout paths. Task 12 refreshes `welcome.txt` only when rendered content changed, and once the marker exists it never re-arms or re-shows the welcome on a pull/rerun.
+
+**Why:** The marker used to be touched only after the "press any key" prompt. Closing the terminal or hitting EOF left no marker, so the next login after a pull could show the welcome again; the no-terminal fallback never marked at all; and task 12 re-added a removed autostart line even after the welcome had been shown. Show-once is a promise that must survive `git pull` and reruns.
+
+**Alternatives considered:** Leave marker until dismissal (rejected: replayable); have task 12 create the marker (rejected: skips first show); freeze `welcome.txt` forever (rejected: kit-derived welcome should refresh when content changes); delete marker on pull (rejected: that is the opposite promise).
+
+**Compromise / cost:** If the user closes the welcome immediately after launch it still counts as shown; to see it again they deliberately remove `~/.config/doris/welcome-shown`. The autostart line may remain harmlessly in `autostart`; the script self-exits on the marker.

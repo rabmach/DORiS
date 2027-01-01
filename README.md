@@ -87,7 +87,7 @@ DORiS/
 ├── local/share/          icons, themes, fonts, Thunar scripts (→ /usr/share)
 ├── Pictures/backgrounds/ wallpapers
 ├── hardening/            nftables, journald, udev, systemd, cron, sysctl.d, loginfetch
-└── tools/                selftest.sh, runtime-selftest.sh, mkwelcome.sh, capture.sh, scrub.sh
+└── tools/                selftest.sh, runtime-selftest.sh, user-restore-selftest.sh, mkwelcome.sh, capture.sh, scrub.sh
 ```
 
 `$USER` and `$HOSTNAME` are baked into config files at restore time; executables
@@ -96,8 +96,14 @@ resolve `$HOME` in config files at runtime, so the kit ships no hardcoded userna
 `tools/selftest.sh` checks that before every restore (and you can run it by hand);
 `tools/runtime-selftest.sh` proves dry-run (user/root), `--only`/`--skip`/`--ask`,
 second-user targeting, backup roundtrip (file/dotfile/directory), failure
-injection (network/apt/stop codes), DNS fallback, lockd cron wiring, and
-`gendoc` in a throwaway kit and HOME.
+injection (network/apt/stop codes), DNS fallback, lockd cron/Thunar/mime-cache
+idempotence, and `gendoc` in a throwaway kit and HOME.
+`tools/user-restore-selftest.sh` proves task 10's per-file manifest: no-op
+reruns, kit content/mode updates with backups, local edit preservation (content
+and mode), new bin files alone, removed files left alone, task 12 not clobbering
+`~/bin/doris-welcome`, welcome text unchanged when identical, and the real
+`doris-welcome` marking itself shown before dismissal and never re-showing after
+a pull refresh.
 
 
 **DORiS is split into two halves:**
@@ -108,8 +114,13 @@ injection (network/apt/stop codes), DNS fallback, lockd cron wiring, and
 | **per-user** | `./user-setup.sh` | once per user | dotfiles, `~/bin`, films.txt, wallpapers, first-login welcome |
 
 Run the system half once, then the per-user half for every user who logs
-in on that machine. Both are idempotent and back up before they touch a
-file, so a second user — or a re-run — is safe.
+in on that machine. Both are safe to re-run and back up before overwriting:
+system tasks skip what is already done; task 10 tracks installed files in
+`~/.config/doris/installed-files.tsv`, skips unchanged files, updates kit
+changes after backup, and leaves user-edited files alone (warning when a kit
+change collides with a local edit); task 12 refreshes the welcome text only
+when it changed and never re-arms or re-shows the welcome once its
+`~/.config/doris/welcome-shown` marker exists.
 
 ## Options
 
@@ -148,8 +159,8 @@ Env vars: `DORIS_ASK=1`, `DORIS_EXTRAS=1`, `DNS_SERVER=…`.
 
 | task | what |
 |------|------|
-| 10-config | `config/` → `~/.config`, `bin/` → `~/bin`, `home/` → `~/` (dotfiles + **films.txt**), Thunar scripts, `Pictures/`; `$USER`/`$HOSTNAME` tokens baked in; the timezone is *not* baked — `.bashrc` reads the box's own `/etc/timezone` (or `localtime`) at shell start, so any coast works |
-| 12-welcome | generates the first-login welcome from the kit (keybinds, aliases, timers, admin apps, credential nags, dad joke) |
+| 10-config | `config/` → `~/.config`, `bin/` → `~/bin`, `home/` → `~/` (dotfiles + **films.txt**), Thunar scripts, `Pictures/`; `$USER`/`$HOSTNAME` tokens baked in; per-file manifest skips unchanged files, backs up/updates untouched kit changes, and never overwrites user-edited files; the timezone is *not* baked — `.bashrc` reads the box's own `/etc/timezone` (or `localtime`) at shell start, so any coast works |
+| 12-welcome | generates the first-login welcome from the kit (keybinds, aliases, timers, admin apps, credential nags, dad joke); refreshes `welcome.txt` only when changed and never re-arms/re-shows it after the show-once marker exists |
 | 13-lockd | wires **lockd** (v1.2) — one-word encryption (age underneath): Thunar right-click family, `*.age` double-click unlock, Apps-menu launcher, **C'tarl+Alt+E** quick-lock. Originals wiped after byte-verification (`--keep` opts out); your key is born on your first run, backed-up at ~/Desktop. Legacy keys get a calm path to a new post-quantum key (`--replace-legacy-key`, `--reencrypt`), one-off passphrases get an encrypted Desktop receipt backup, and weekly **Monday/Thursday 09:00 local** age-update checks are added as an idempotent user crontab marker block |
 
 
@@ -164,8 +175,9 @@ To apply a kit update, re-run the half that owns the changed task:
 * user-level changes (`tasks/user/*`, `config/`, `bin/`) →
   `./user-setup.sh`
 
-Backups go to `<kit>/backups/` first, already-
-done steps are skipped, and nothing is re-downloaded. If in doubt, run the
+Backups go to `<kit>/backups/` first, already-done system steps are skipped,
+task 10 skips unchanged user files and preserves local edits, and nothing is
+re-downloaded. If in doubt, run the
 system half too — it re-verifies what matters (task 06) rather than
 wrecking anything.
 
@@ -211,8 +223,12 @@ changes (`cp -a` copies, nothing is deleted until you are happy).
 The first-login welcome is generated from the kit itself
 (`tools/mkwelcome.sh`): keybinds come out of `config/openbox/rc.xml`,
 aliases out of `home/.bash_aliases`, timers out of `hardening/`. Add a
-keybind or alias, re-run `./user-setup.sh`, and the welcome updates. It
-also lists the one-time credential chores that **you may ignore completely**:
+keybind or alias, re-run `./user-setup.sh`, and the welcome text updates
+only if its rendered content changed. The screen itself shows **once**:
+the marker `~/.config/doris/welcome-shown` is claimed when the welcome is
+about to display, so pulls and reruns never show it again. Delete that
+marker only if you deliberately want to see it again. It also lists the
+one-time credential chores that **you may ignore completely**:
 
 * **pianobar** — your PANDORA account in `~/.config/pianobar/config`
   (uncomment `password_command`).

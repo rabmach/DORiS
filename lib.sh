@@ -401,7 +401,7 @@ wayland_present() {
 # user and the box's current hostname. Executable scripts keep runtime
 # variables and are skipped.
 apply_tokens() {
-    local file="$1"
+    local file="$1" quiet="${2:-}"
     [[ -f "$file" ]] || return 0
     [[ -x "$file" ]] && return 0
     case "$(file -b --mime-type "$file" 2>/dev/null)" in
@@ -411,17 +411,8 @@ apply_tokens() {
     if grep -qE '\$(USER|HOSTNAME)\b' "$file" 2>/dev/null; then
         sed -i -e "s|\$USER\b|$CURRENT_USER|g" \
                -e "s|\$HOSTNAME\b|$(hostname)|g" "$file"
-        log "  Tokens replaced in: ${file#$CURRENT_HOME/}"
+        [[ "$quiet" == quiet ]] || log "  Tokens replaced in: ${file#$CURRENT_HOME/}"
     fi
-}
-
-apply_tokens_tree() {
-    local dir="$1"
-    [[ -d "$dir" ]] || return 0
-    local f
-    while IFS= read -r -d '' f; do
-        apply_tokens "$f"
-    done < <(find "$dir" -type f -print0)
 }
 
 # ── Task runner (shared by both runners) ─────────────────────

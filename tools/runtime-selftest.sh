@@ -343,7 +343,7 @@ ok "DNS fallback absolute: default, router-ip, direct, DNS_SERVER override"
 # ── 6. task 13 wires the weekly lockd cron block idempotently ─
 cron_home="$tmp/cron-home"
 fakebin="$tmp/fakebin"
-mkdir -p "$cron_home/bin" "$cron_home/.config" "$fakebin"
+mkdir -p "$cron_home/bin" "$cron_home/.config/Thunar" "$cron_home/.config/openbox" "$fakebin"
 cat > "$cron_home/bin/lockd" <<'EOF'
 #!/usr/bin/env bash
 case "${1:-}" in
@@ -363,16 +363,41 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 EOF
-printf '#!/bin/sh\nexit 0\n' > "$fakebin/update-mime-database"
-chmod +x "$fakebin/crontab" "$fakebin/update-mime-database"
+cat > "$fakebin/update-mime-database" <<'STUB'
+#!/bin/sh
+mkdir -p "$1"
+: > "$1/mime.cache"
+printf 'called\n' >> "${MIME_CALLS:?}"
+STUB
+printf '#!/bin/sh\nexit 0\n' > "$fakebin/xmllint"
+chmod +x "$fakebin/crontab" "$fakebin/update-mime-database" "$fakebin/xmllint"
+cat > "$cron_home/.config/Thunar/uca.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+  <action>
+    <name>Existing action</name>
+  </action>
+</actions>
+EOF
+cat > "$cron_home/.config/openbox/rc.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config>
+  <keyboard>
+    <keybind key="C-A-e">
+      <action name="Execute"><execute>true</execute></action>
+    </keybind>
+  </keyboard>
+</openbox_config>
+EOF
 cronfile="$tmp/crontab.txt"
 cat > "$cronfile" <<'EOF'
 MAILTO=""
 0 3 * * * /usr/local/bin/backup --quiet
 EOF
+mime_calls="$tmp/mime-calls"
 run_task13() {
     env DORIS_TEST_HOME="$cron_home" DORIS_TEST_CRONTAB="$fakebin/crontab" \
-        PATH="$fakebin:$PATH" CRONTAB_FILE="$cronfile" \
+        PATH="$fakebin:$PATH" CRONTAB_FILE="$cronfile" MIME_CALLS="$mime_calls" \
         bash "$kit/tasks/user/13-lockd.sh" >"$1" 2>&1
 }
 run_task13 "$tmp/task13-a.out" || fail "task 13 first run failed: $(cat "$tmp/task13-a.out")"
@@ -391,7 +416,30 @@ run_task13 "$tmp/task13-b.out" || fail "task 13 second run failed: $(cat "$tmp/t
     || fail "task 13 changed the crontab on re-run: $(cat "$cronfile")"
 grep -q 'update-check crontab already present' "$tmp/task13-b.out" \
     || fail "task 13 did not report cron already present"
+[[ -f "$cron_home/.local/share/mime/mime.cache" && "$(wc -l < "$mime_calls")" -eq 1 ]] \
+    || fail "task 13 did not regenerate mime cache exactly once on first run"
 ok "task 13 lockd cron block: preserves user lines, one marker block, idempotent"
+
+# Thunar actions: first run wires the three lockd actions; second run must not
+# rewrite uca.xml or its .bak-lockd sibling when nothing is missing.
+uca="$cron_home/.config/Thunar/uca.xml"
+[[ "$(grep -cF '<name>lockd:' "$uca")" -eq 3 ]] \
+    || fail "task 13 did not add three lockd Thunar actions"
+uca_before="$(cat "$uca")"
+uca_bak_before="$(cat "$uca.bak-lockd")"
+uca_mtime_before="$(stat -c %Y "$uca")"
+uca_bak_mtime_before="$(stat -c %Y "$uca.bak-lockd")"
+sleep 1
+run_task13 "$tmp/task13-c.out" || fail "task 13 third run failed: $(cat "$tmp/task13-c.out")"
+[[ "$(cat "$uca")" == "$uca_before" ]] || fail "task 13 rewrote uca.xml on rerun"
+[[ "$(cat "$uca.bak-lockd")" == "$uca_bak_before" ]] || fail "task 13 rewrote uca.xml.bak-lockd on rerun"
+[[ "$(stat -c %Y "$uca")" == "$uca_mtime_before" ]] || fail "task 13 touched uca.xml mtime on rerun"
+[[ "$(stat -c %Y "$uca.bak-lockd")" == "$uca_bak_mtime_before" ]] || fail "task 13 touched uca.xml.bak-lockd mtime on rerun"
+grep -q 'thunar actions: already present' "$tmp/task13-c.out" \
+    || fail "task 13 did not report existing Thunar actions: $(cat "$tmp/task13-c.out")"
+[[ "$(wc -l < "$mime_calls")" -eq 1 ]] \
+    || fail "task 13 regenerated mime cache on rerun"
+ok "task 13 Thunar actions + mime cache: wired once, then left alone without churn"
 
 # ── 7. doc generation from announce lines ───────────────────
 if ! env DORIS_TEST_HOME="$home" bash "$kit/tools/gendoc.sh" "$tmp/what-it-is.md" \
