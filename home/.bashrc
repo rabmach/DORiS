@@ -155,8 +155,3 @@ eval "$(starship init bash)"
 source ~/bin/lscolors.sh
 ulimit -n 4096
 
-# opencode (idempotent: opencode injects its own bin dir when it spawns a shell)
-case ":$PATH:" in
-  *":$HOME/.opencode/bin:"*) ;;
-  *) export PATH="$HOME/.opencode/bin:$PATH" ;;
-esac
